@@ -1,4 +1,4 @@
-"""MCZ local HA integration. Installs only from YAML. No automatic ignition."""
+"""MCZ local HA integration. Config entry or legacy YAML. No automatic ignition."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 import json
@@ -10,14 +10,16 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval, async_track_state_change_event
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.exceptions import HomeAssistantError
-from .control import Controller, number
+from .control import Controller, number as parse_number
 
-DOMAIN='mcz_regelaar'
+from .settings import CHOICES, DEFAULT_BASE, DOMAIN, NUMBERS, PROTOCOL, valid_report, validate_base
+
+PLATFORMS = ["switch", "number", "select"]
 CONFIG_SCHEMA=vol.Schema({DOMAIN:vol.Schema({vol.Required('thermostat'):vol.Match(r'^climate[.][a-z0-9_]+$')})},extra=vol.ALLOW_EXTRA)
 LOG=logging.getLogger(__name__)
 SW='input_boolean.mcz_regeling'
 G='sensor.mcz_gateway'
-TOPIC='mcz/musa01/ha/step'
+
 
 
 def iso(ts):
@@ -25,7 +27,19 @@ def iso(ts):
 
 
 class Bridge:
-    def __init__(self,hass,thermostat):
+    def __init__(self, hass, thermostat, base=DEFAULT_BASE, *, ui=False):
+        self.ui = ui
+        self.base = validate_base(base)
+        self.enabled = False
+        self.switch = None
+        self.values = {k: v[4] for k, v in NUMBERS.items()}
+        self.values.update({k: v[0] for k, v in CHOICES.items()})
+        self.online = False
+        self.report = {}
+        self.closed = False
+        self.cleanup = []
+        self.outputs = set()
+        self.timer = None
         self.thermostat=thermostat
         self.h=hass
         self.logic=Controller()
@@ -35,10 +49,19 @@ class Bridge:
         self.stop_session=None
 
     def state(self,key):
+        if self.ui:
+            if key == SW:
+                return "on" if self.enabled else "off"
+            if key == G:
+                if not self.online or not self.report:
+                    return "unavailable"
+                return "Proef" if self.report["active"] else "Monitor"
+            return self.values[key.split(".mcz_", 1)[1]]
         item=self.h.states.get(key)
         return item.state if item else 'unknown'
 
     def put(self,key,value,label,unit=None):
+        self.outputs.add('sensor.mcz_'+key)
         attrs={'friendly_name':'MCZ '+label}
         if unit:
             attrs['unit_of_measurement']=unit
@@ -49,10 +72,10 @@ class Bridge:
         room=None
         age=-1
         if s and s.state not in ('unknown','unavailable'):
-            room=number(s.attributes.get('current_temperature'),5,35)
+            room=parse_number(s.attributes.get('current_temperature'),5,35)
             age=int(t-s.last_reported.timestamp())
         def n(k):
-            return number(self.state('input_number.mcz_'+k),0,1000) or 0
+            return parse_number(self.state('input_number.mcz_'+k),0,1000) or 0
         return dict(enabled=self.state(SW)=='on',mode=self.state('input_select.mcz_modus'),
             strategy=self.state('input_select.mcz_strategie'),room=room,age=age,
             gateway=self.state(G),goal=n('doel'),step=n('stapgrootte'),hyst=n('hysteresis'),
@@ -60,49 +83,61 @@ class Bridge:
             down=int(n('afregelen')),manual=int(n('handmatig')),timeout=int(n('timeout')))
 
     async def disable(self,reason):
-        await self.h.services.async_call('input_boolean','turn_off',{'entity_id':SW},blocking=True)
+        if self.ui:
+            self.enabled = False
+            if self.switch and self.switch.hass:
+                self.switch.async_write_ha_state()
+        else:
+            await self.h.services.async_call('input_boolean','turn_off',{'entity_id':SW},blocking=True)
         if reason:
             await self.h.services.async_call('persistent_notification','create',
                 dict(title='MCZ-regeling gestopt',notification_id='mcz_musa01_pauze',
                      message=reason+'. Controleer het paneel. De kachel kan blijven branden.'),blocking=True)
 
     async def send(self,c):
+        if self.closed:
+            return
         await self.h.services.async_call('mqtt','publish',
-            dict(topic=TOPIC,payload=json.dumps(c,separators=(',',':')),qos=0,retain=False),blocking=True)
+            dict(topic=self.base+'/ha/step',payload=json.dumps(c,separators=(',',':')),qos=0,retain=False),blocking=True)
 
     def gateway(self):
+        if self.ui:
+            return dict(self.report) if self.online else {}
         item=self.h.states.get(G)
-        return dict(item.attributes) if item else {}
+        return dict(item.attributes) if item and valid_report(item.attributes) else {}
 
     async def off(self,call):
         async with self.lock:
             g=self.gateway()
             t=time.time()
-            if not (call.data.get('bevestig')=='UIT' and self.state(G)=='Proef'
-                    and g.get('version')=='1.2' and g.get('active') and g.get('allow_off')
+            if not (not self.closed and valid_report(g) and not g.get('fault') and 1<=g['flame']<=5
+                    and call.data.get('bevestig')=='UIT' and self.state(G)=='Proef'
+                    and g.get('version')==PROTOCOL and g.get('active') and g.get('allow_off')
                     and g.get('ready') and -2<=t-g.get('stamp',0)<5
                     and self.stop_session!=g.get('session') and not self.logic.pending):
                 raise HomeAssistantError('Geen verse stabiele UIT-vrijgave of opdracht loopt al.')
             self.stop_session=g['session']
             await self.disable('')
-            await self.send(dict(v='1.2',nonce=g['nonce'],session=g['session'],to=0,
+            await self.send(dict(v=PROTOCOL,nonce=g['nonce'],session=g['session'],to=0,
                                  ts=int(t),wait=60,**{'from':g['flame']}))
             self.put('regelstatus','UIT gevraagd, controleer naloop op paneel','Regelstatus')
-            self.h.loop.call_later(15,self.check_off,g['nonce'])
+            if self.timer:
+                self.timer.cancel()
+            self.timer = self.h.loop.call_later(15,self.check_off,g['nonce'])
 
     @callback
     def check_off(self,nonce):
-        if self.gateway().get('confirmed')!=nonce:
+        if not self.closed and self.gateway().get('confirmed')!=nonce:
             self.h.async_create_task(self.disable('UIT onbevestigd, niet herhalen'))
 
     async def tick(self,event=None):
-        if self.lock.locked():
+        if self.closed or self.lock.locked():
             return
         async with self.lock:
             t=time.time()
             g=self.gateway()
             p=self.inputs(t)
-            if (self.nonce==g.get('nonce') and t-self.last_tick<4.8
+            if (not self.logic.held and self.nonce==g.get('nonce') and t-self.last_tick<4.8
                     and p['gateway'] in ('Proef','Monitor')):
                 return
             self.nonce=g.get('nonce')
@@ -129,6 +164,16 @@ class Bridge:
 
     def display(self,r,p,g):
         put=self.put
+        if self.ui:
+            put("kamer", p["room"], "Kamertemperatuur", "°C")
+            fresh = g and -2 <= time.time() - g["stamp"] <= 12
+            self.h.states.async_set(G, self.state(G) if fresh else "unavailable", g if fresh else {})
+            allowed = (fresh and g["active"] and g["allow_off"] and g["ready"]
+                       and not g["fault"] and time.time() - g["stamp"] < 5
+                       and self.stop_session != g["session"] and not self.logic.pending)
+            self.h.states.async_set("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
+            self.outputs.add("binary_sensor.mcz_stop_vrij")
+            self.outputs.add(G)
         put('berekend_advies',r['advice'],'Berekend advies')
         put('berekende_stap',('Stand behouden' if r['next']==g.get('flame') else 'Vlam '+str(r['next']))
             if r['next'] else 'Geen geldig advies','Volgende stap')
@@ -153,16 +198,105 @@ class Bridge:
             (err.state if recent else 'Geen verbinding'),'Gatewaycontrole')
 
 
-async def async_setup(hass,config):
-    b=Bridge(hass,config[DOMAIN]['thermostat'])
-    hass.data[DOMAIN]=b
-    async_register_admin_service(hass,DOMAIN,'normale_stop',b.off,
-                                 schema=vol.Schema({vol.Required('bevestig'):'UIT'}))
+
+    @callback
+    def receive(self, msg):
+        if self.closed:
+            return
+        if msg.topic == self.base + "/availability":
+            self.online = msg.payload == "online"
+            if not self.online:
+                self.report = {}
+        elif msg.topic == self.base + "/ha/report":
+            if msg.retain or not self.online:
+                return
+            try:
+                data = json.loads(msg.payload)
+            except (ValueError, RecursionError):
+                data = None
+            self.report = data if valid_report(data) else {}
+        elif msg.topic == self.base + "/ha/error":
+            self.report = {}
+            try:
+                error = json.loads(msg.payload)
+            except (ValueError, RecursionError):
+                error = None
+            if isinstance(error, dict) and type(error.get("stamp")) is int:
+                self.h.states.async_set("sensor.mcz_busfout", str(error.get("reason"))[:180], error)
+                self.outputs.add("sensor.mcz_busfout")
+        else:
+            return
+        # MQTT-callbacks kunnen elkaar inhalen voordat de geplande tick loopt.
+        if self.enabled and (not self.report or not self.report["active"]
+                             or self.report["fault"]
+                             or not -2 <= time.time() - self.report["stamp"] <= 12):
+            self.logic.held = "Gatewayrapport onderbroken of niet vrijgegeven"
+        self.h.async_create_task(self.tick())
+
+    def register(self):
+        async_register_admin_service(self.h, DOMAIN, "normale_stop", self.off,
+                                     schema=vol.Schema({vol.Required("bevestig"): "UIT"}))
+        self.cleanup.append(lambda: self.h.services.async_remove(DOMAIN, "normale_stop"))
+
+    def close(self):
+        self.closed = True
+        self.enabled = False
+        if self.timer:
+            self.timer.cancel()
+        for remove in reversed(self.cleanup):
+            remove()
+        for entity in self.outputs:
+            self.h.states.async_remove(entity)
+
+
+async def async_setup(hass, config):
+    if DOMAIN not in config:
+        return True
+    if DOMAIN in hass.data or hass.config_entries.async_entries(DOMAIN):
+        LOG.error("Kies één configuratieroute voor MCZ")
+        return False
+    b = Bridge(hass, config[DOMAIN]["thermostat"])
+    hass.data[DOMAIN] = b
+    b.register()
+
     async def start(event):
-        if b.state(SW)=='on':
-            await b.disable('Herstart Home Assistant')
-        async_track_state_change_event(hass,[G],b.tick)
-        async_track_time_interval(hass,b.watchdog,timedelta(seconds=5))
+        if b.state(SW) == "on":
+            await b.disable("Herstart Home Assistant")
+        async_track_state_change_event(hass, [G], b.tick)
+        async_track_time_interval(hass, b.watchdog, timedelta(seconds=5))
         await b.tick()
-    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED,start)
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, start)
+    return True
+
+
+async def async_setup_entry(hass, entry):
+    from homeassistant.components import mqtt
+
+    if DOMAIN in hass.data:
+        return False
+    b = Bridge(hass, entry.data["thermostat"], entry.data["base"], ui=True)
+    hass.data[DOMAIN] = b
+    try:
+        for suffix in ("availability", "ha/report", "ha/error"):
+            b.cleanup.append(await mqtt.async_subscribe(hass, f"{b.base}/{suffix}", b.receive))
+        b.register()
+        b.cleanup.append(async_track_time_interval(hass, b.watchdog, timedelta(seconds=5)))
+        await b.tick()
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        b.close()
+        hass.data.pop(DOMAIN)
+        raise
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    b = hass.data[DOMAIN]
+    async with b.lock:
+        b.enabled = False
+        if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+            return False
+        b.close()
+        hass.data.pop(DOMAIN)
     return True

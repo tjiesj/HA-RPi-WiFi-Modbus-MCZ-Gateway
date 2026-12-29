@@ -1,17 +1,43 @@
 # HA-RPi-WiFi-Modbus-MCZ-Gateway
 
-Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air via een afzonderlijke MQTT-gateway met rapportformaat 1.2. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
+Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een afzonderlijke MQTT-gateway. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
-## Ontwikkelversie
+De ontwikkelversie 1.3.0b0 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
 
-Er is nog geen stabiele Marketplace-release. De generieke configuratie is nog niet op een werkende HA-installatie getest. Een gateway die het beschreven MQTT-formaat ondersteunt is vereist. Deze repository bevat uitsluitend het HA-deel.
+## Kies één configuratieroute
 
-- De integratie staat onder `custom_components/mcz_regelaar`.
-- Het vereiste [voorbeeldpackage](examples/packages/mcz.yaml) bevat de helpers en MQTT-sensoren. Vervang alle vermeldingen van `climate.example` door dezelfde klimaatsensor met het attribuut `current_temperature`. Gebruik slechts één package. Oudere configuraties met een leeg mcz_regelaar-blok vereisen nu de sleutel `thermostat`.
-- De [voorbeeldkaart](examples/kaart.yaml) is losse dashboard-YAML. Controleer de entiteitsnamen. Voorbeelden worden apart beheerd.
-- Het vaste MQTT-basispad is `mcz/musa01`. De gateway levert status en een vers rapport via `ha/report`. De regelaar kan opdrachten publiceren op `ha/step`. Gebruik geen productiebroker voor tests.
+De component staat in custom_components/mcz_regelaar. Beide routes gebruiken één regelaar per HA-installatie. Gebruik voor tests een geïsoleerde broker met gesimuleerde rapporten.
 
-Begin uitsluitend in Monitor. De regeling kan bij lokale vrijgave de vlamstand wijzigen en bij aparte vrijgave een normale stop aanvragen. Er is geen ontstekingsfunctie. Uitschakelen van de regeling laat de kachel mogelijk op de laatste stand branden. Controleer het toestel ter plaatse.
+### Via de interface
+
+1. Gebruik in de testomgeving de MQTT-integratie en de component MCZ MUSA regelaar. Laad het YAML-voorbeeldpackage daarbij niet.
+2. Kies bij het toevoegen een climate-entiteit met current_temperature in °C. Kies het basispad van dezelfde gateway voor rapporten en opdrachten. De standaard is mcz/musa01. Een afwijkend pad vereist een overeenkomstige gateway of simulator.
+3. Controleer in Monitor de kamertemperatuur en gatewaystatus. De regeling begint uit. De integratie maakt een schakelaar, twee keuzelijsten en negen numerieke instellingen aan. Pas de instellingen alleen aan terwijl de regeling uit staat.
+4. Gebruik desgewenst de [voorbeeldkaart voor de interface](examples/kaart_ui.yaml). Controleer de door HA toegewezen entiteitsnamen, ook voor de afzonderlijke Discovery-sensoren van de gateway.
+
+Thermostaat en basispad worden bij de configuratie opgeslagen. De regelparameters keren na herladen of herstart terug naar hun beginwaarden. Het standaarddoel is 22 °C, de vlamgrenzen zijn 1 en 5 en de wachttijd is 60 seconden per richting. De time-out voor de thermostaat is 300 seconden. Controleer deze waarden vóór elke proef.
+
+### Bestaande YAML-configuratie
+
+Gebruik één [voorbeeldpackage](examples/packages/mcz.yaml) met het vaste basispad mcz/musa01. Vervang alle vermeldingen van climate.example door dezelfde klimaatsensor met current_temperature. Een leeg mcz_regelaar-blok vereist de sleutel thermostat. De [YAML-voorbeeldkaart](examples/kaart.yaml) gebruikt de helpers van het package.
+
+Maak bij overstappen eerst een back-up. Zet de regeling uit en verwijder het oude package uit de ingelezen configuratie voordat de interface-route wordt gebruikt. Controleer de configuratie en plan de herstart zelf. Controleer de kaart opnieuw na de overstap.
+
+## Bediening en diagnose
+
+De interface-route leest availability, ha/report en ha/error onder het gekozen basispad. Opdrachten gaan uitsluitend naar ha/step. De thermostaat wordt alleen uitgelezen. AUTO gebruikt de kamertemperatuur. MAN gebruikt de handmatige doelstand.
+
+Begin uitsluitend in Monitor. De regeling kan bij lokale vrijgave de vlamstand wijzigen en bij aparte vrijgave een normale stop aanvragen. Alleen een beheerder kan die stop bevestigen. Er is geen ontstekingsfunctie. Uitschakelen van de regeling laat de kachel mogelijk op de laatste stand branden. Controleer het toestel ter plaatse.
+
+## Offline tests
+
+Voer vanuit deze repository onderstaande opdracht uit met Python 3.14.
+
+~~~sh
+python -B tests/test_offline.py
+~~~
+
+De tests simuleren Home Assistant en MQTT met de standaardbibliotheek. Ze controleren geen echte HA-installatie, frontend of broker.
 
 ## Beheer
 

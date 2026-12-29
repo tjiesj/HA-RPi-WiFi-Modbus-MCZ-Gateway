@@ -1,5 +1,6 @@
 """Beslissingen zonder I/O. Elke aanroep levert nul of één voorstel."""
 import math
+from .settings import PROTOCOL
 
 
 def number(x,lo,hi):
@@ -94,7 +95,7 @@ class Controller:
             left=max(left,math.ceil(delay-(t-g['last'])))
         if a==f or not a:
             left=0
-        connected=(p['gateway'] in ('Monitor','Proef') and g.get('version')=='1.2'
+        connected=(p['gateway'] in ('Monitor','Proef') and g.get('version')==PROTOCOL
                    and -2<=t-g.get('stamp',0)<=12 and bool(g.get('nonce')))
         live=connected and g.get('active') is True and p['gateway']=='Proef'
         fatal=''
@@ -140,7 +141,7 @@ class Controller:
             reason='Wachten op nieuw meetbericht'
         else:
             reason='Gereed voor bijsturing'
-            command=dict(v='1.2',nonce=g['nonce'],session=g['session'],to=nxt,ts=int(t),
+            command=dict(v=PROTOCOL,nonce=g['nonce'],session=g['session'],to=nxt,ts=int(t),
                          wait=delay,**{'from':f})
             self.last_nonce=g['nonce']
             self.pending=(g['nonce'],t)

@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "MCZ MUSA",
+        "data": {
+          "thermostat": "Thermostat",
+          "base": "MQTT base topic"
+        }
+      }
+    },
+    "error": {
+      "invalid_base": "Use letters, digits, hyphens and underscores in non-empty path segments.",
+      "invalid_thermostat": "Select an existing climate entity."
+    },
+    "abort": {
+      "single_instance_allowed": "An MCZ controller is already configured."
+    }
+  }
+}
