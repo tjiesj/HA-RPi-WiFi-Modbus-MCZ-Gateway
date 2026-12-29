@@ -1,0 +1,125 @@
+mcz_regelaar:
+  thermostat: climate.example
+input_boolean:
+  mcz_regeling:
+    name: MCZ vlamregeling
+    initial: false
+    icon: mdi:fire
+input_select:
+  mcz_modus:
+    name: MCZ regelmodus HA
+    options: ["AUTO", "MAN"]
+    initial: AUTO
+  mcz_strategie:
+    name: MCZ strategie
+    options: [Proportioneel, Incrementeel]
+input_number:
+  mcz_doel:
+    name: MCZ Gewenste kamertemperatuur
+    min: 15
+    max: 25
+    step: 0.5
+    initial: 22
+    mode: box
+    unit_of_measurement: "°C"
+  mcz_handmatig:
+    name: MCZ Handmatige vlam
+    min: 1
+    max: 5
+    step: 1
+    initial: 1
+    mode: box
+  mcz_minimum:
+    name: MCZ Minimumvlam
+    min: 1
+    max: 5
+    step: 1
+    initial: 1
+    mode: box
+  mcz_maximum:
+    name: MCZ Maximumvlam
+    min: 1
+    max: 5
+    step: 1
+    initial: 5
+    mode: box
+  mcz_stapgrootte:
+    name: MCZ Temperatuur per stap
+    min: 0.1
+    max: 2
+    step: 0.1
+    initial: 0.5
+    mode: box
+    unit_of_measurement: "°C"
+  mcz_hysteresis:
+    name: MCZ Hysterese
+    min: 0
+    max: 1
+    step: 0.1
+    initial: 0
+    mode: box
+    unit_of_measurement: "°C"
+  mcz_opregelen:
+    name: MCZ Tijd tussen stappen omhoog
+    min: 60
+    max: 900
+    step: 5
+    initial: 60
+    mode: box
+    unit_of_measurement: "s"
+  mcz_afregelen:
+    name: MCZ Tijd tussen stappen omlaag
+    min: 60
+    max: 900
+    step: 5
+    initial: 60
+    mode: box
+    unit_of_measurement: "s"
+  mcz_timeout:
+    name: MCZ Timeout thermostaat
+    min: 60
+    max: 900
+    step: 5
+    initial: 300
+    mode: box
+    unit_of_measurement: "s"
+mqtt:
+  - sensor:
+      name: MCZ gateway
+      unique_id: mcz_musa_20_comfort_air_01_gateway
+      default_entity_id: sensor.mcz_gateway
+      state_topic: mcz/musa01/ha/report
+      json_attributes_topic: mcz/musa01/ha/report
+      availability_topic: mcz/musa01/availability
+      value_template: "{{ 'Proef' if value_json.active else 'Monitor' }}"
+      expire_after: 20
+  - sensor:
+      name: MCZ busfout
+      unique_id: mcz_musa01_busfout
+      default_entity_id: sensor.mcz_busfout
+      state_topic: mcz/musa01/ha/error
+      json_attributes_topic: mcz/musa01/ha/error
+      value_template: "{{ value_json.reason | truncate(180) }}"
+template:
+  - sensor:
+      - name: MCZ kamertemperatuur
+        unique_id: mcz_musa01_kamer
+        default_entity_id: sensor.mcz_kamer
+        device_class: temperature
+        unit_of_measurement: "°C"
+        availability: "{{ has_value('climate.example') and is_number(state_attr('climate.example','current_temperature')) }}"
+        state: "{{ state_attr('climate.example','current_temperature') | float(none) }}"
+      - name: MCZ vlamadvies
+        unique_id: mcz_musa01_advies
+        default_entity_id: sensor.mcz_advies
+        icon: mdi:fire
+        state: "{{ states('sensor.mcz_berekend_advies') }}"
+      - name: MCZ volgende stap
+        unique_id: mcz_musa01_stap
+        default_entity_id: sensor.mcz_stap
+        state: "{{ states('sensor.mcz_berekende_stap') }}"
+    binary_sensor:
+      - name: MCZ stop vrij
+        default_entity_id: binary_sensor.mcz_stop_vrij
+        unique_id: mcz_musa01_stop_vrij
+        state: "{{ is_state('sensor.mcz_gateway','Proef') and state_attr('sensor.mcz_gateway','allow_off') == true and state_attr('sensor.mcz_gateway','ready') == true }}"

@@ -1,0 +1,9 @@
+normale_stop:
+  name: Normale stop
+  description: Alleen voor een lokaal vrijgegeven proef onder toezicht.
+  fields:
+    bevestig:
+      name: Typ UIT
+      required: true
+      selector:
+        text: {}
