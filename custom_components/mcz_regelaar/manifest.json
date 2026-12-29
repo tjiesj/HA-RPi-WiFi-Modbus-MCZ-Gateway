@@ -8,7 +8,7 @@
     "input_number",
     "input_select"
   ],
-  "documentation": "https://github.com/tjiesj/ha-mcz-gateway",
+  "documentation": "https://github.com/tjiesj/HA-RPi-WiFi-Modbus-MCZ-Gateway",
   "codeowners": [
     "@tjiesj"
   ],
