@@ -40,6 +40,10 @@ def validate(root):
         paths[key] = data if key.endswith(".png") else data.replace(b"\r\n", b"\n")
     if FILES != paths.keys():
         raise ValueError(f"Ontbrekende bestanden: {sorted(FILES - paths.keys())}")
+    license_text = (root / "LICENSE").read_bytes().replace(b"\r\n", b"\n")
+    if b"Copyright (c) 2026 tjiesj" not in license_text:
+        raise ValueError("MIT-licentie ontbreekt")
+    paths["LICENSE"] = license_text
     manifest = json.loads(paths["manifest.json"])
     hacs = json.loads((root / "hacs.json").read_bytes())
     if not (manifest["domain"] == DOMAIN and manifest["name"] == hacs["name"]

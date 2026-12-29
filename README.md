@@ -50,3 +50,7 @@ De tests simuleren Home Assistant en MQTT met de standaardbibliotheek. Ze contro
 ## Beheer
 
 Deze repository wordt uitsluitend door de eigenaar onderhouden. Externe bijdragen worden niet aanvaard.
+
+## Licentie
+
+[MIT](LICENSE) · Copyright (c) 2026 tjiesj. Deze licentie betreft de inhoud van deze HA-repository.

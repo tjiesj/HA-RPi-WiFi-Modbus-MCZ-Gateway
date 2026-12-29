@@ -18,6 +18,7 @@ class Distribution(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         shutil.copytree(ha.ROOT / "custom_components", self.root / "custom_components")
         shutil.copy(ha.ROOT / "hacs.json", self.root)
+        shutil.copy(ha.ROOT / "LICENSE", self.root)
         self.component = self.root / ha.PREFIX
 
     def test_isolated_archive(self):
@@ -27,7 +28,8 @@ class Distribution(unittest.TestCase):
         self.assertEqual(sha256(ha.build(self.root).read_bytes()).hexdigest(), digest)
         isolated = self.root / "isolated"
         with ZipFile(package) as archive:
-            self.assertEqual(set(archive.namelist()), {ha.PREFIX + key for key in ha.FILES})
+            self.assertEqual(set(archive.namelist()), {ha.PREFIX + key for key in ha.FILES | {"LICENSE"}})
+            self.assertEqual(archive.read(ha.PREFIX + "LICENSE"), (self.root / "LICENSE").read_bytes().replace(b"\r\n", b"\n"))
             archive.extractall(isolated)
         (isolated / "tests").mkdir()
         script = shutil.copy(ha.ROOT / "tests/test_offline.py", isolated / "tests")

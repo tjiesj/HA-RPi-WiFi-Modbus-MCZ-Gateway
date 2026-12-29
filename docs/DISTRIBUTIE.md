@@ -27,8 +27,8 @@ Marketplace is ingebouwd vanaf HA 2026.11. Op oudere installaties met HACS is de
 De [catalogusprocedure](https://contributors.home-assistant.io/marketplace/guides/catalog/) vereist onder meer de onderstaande controles.
 
 - Controleer de publieke zichtbaarheid, beschrijving, topics, ingeschakelde Issues en beschikbaarheid van het domein. Controleer of de link voor meldingen werkt.
-- De eigenaar moet een door GitHub herkenbare, OSI-goedgekeurde licentie kiezen. Er is nog geen licentie toegevoegd.
-- Vereist zijn een GitHub-release en geslaagde [Marketplace-validatie en hassfest](https://contributors.home-assistant.io/marketplace/reference/validation/). De workflow gebruikt geen ignore. Deze externe controles zijn nog niet uitgevoerd.
+- De publieke HA-integratie gebruikt de [MIT-licentie](../LICENSE). Controleer de licentieherkenning op GitHub.
+- Vereist zijn een GitHub-release en geslaagde [Marketplace-validatie en hassfest](https://contributors.home-assistant.io/marketplace/reference/validation/). De workflow gebruikt geen ignore. Controleer de resultaten voor de beoogde releasecommit.
 - Alleen na een afzonderlijk besluit dient de eigenaar een catalogusaanvraag in met de gevraagde bewijslinks. Toevoegen via een link vereist geen catalogusaanvraag.
 
 ### Handmatige bouw en terugkeer
