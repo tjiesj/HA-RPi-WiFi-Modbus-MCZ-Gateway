@@ -1,4 +1,4 @@
-# HA MCZ Gateway
+# HA-RPi-WiFi-Modbus-MCZ-Gateway
 
 Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air via een afzonderlijke MQTT-gateway met rapportformaat 1.2. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
