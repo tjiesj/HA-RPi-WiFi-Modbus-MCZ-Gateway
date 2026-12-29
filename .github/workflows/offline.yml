@@ -18,3 +18,5 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -B tests/test_offline.py
+      - run: python -B tests/test_distribution.py
+      - run: python -B tools/build_ha.py

@@ -1,0 +1,65 @@
+"""Lokale pakketcontroles. De officiële validators draaien afzonderlijk."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import build_ha as ha
+
+
+class Distribution(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        shutil.copytree(ha.ROOT / "custom_components", self.root / "custom_components")
+        shutil.copy(ha.ROOT / "hacs.json", self.root)
+        self.component = self.root / ha.PREFIX
+
+    def test_isolated_archive(self):
+        package = ha.build(self.root)
+        digest = sha256(package.read_bytes()).hexdigest()
+        self.assertEqual(package.with_suffix(".zip.sha256").read_text().split(), [digest, package.name])
+        self.assertEqual(sha256(ha.build(self.root).read_bytes()).hexdigest(), digest)
+        isolated = self.root / "isolated"
+        with ZipFile(package) as archive:
+            self.assertEqual(set(archive.namelist()), {ha.PREFIX + key for key in ha.FILES})
+            archive.extractall(isolated)
+        (isolated / "tests").mkdir()
+        script = shutil.copy(ha.ROOT / "tests/test_offline.py", isolated / "tests")
+        subprocess.run([sys.executable, "-I", "-B", script], cwd=isolated, check=True)
+
+    def test_reject_extra_file(self):
+        (self.component / "unexpected.txt").touch()
+        with self.assertRaises(ValueError):
+            ha.build(self.root)
+
+    def test_reject_missing_icon(self):
+        (self.component / "brand/icon.png").unlink()
+        with self.assertRaises(ValueError):
+            ha.build(self.root)
+
+    def test_reject_wrong_domain(self):
+        path = self.component / "manifest.json"
+        m = json.loads(path.read_bytes())
+        m["domain"] = "other"
+        path.write_text(json.dumps(m))
+        with self.assertRaises(ValueError):
+            ha.build(self.root)
+
+    def test_translations(self):
+        def keys(obj):
+            return {k: keys(v) for k, v in obj.items()} if isinstance(obj, dict) else None
+
+        template = json.loads((self.component / "strings.json").read_bytes())
+        for lang in ("nl", "en"):
+            translated = json.loads((self.component / f"translations/{lang}.json").read_bytes())
+            self.assertEqual(keys(template), keys(translated))
+
+
+if __name__ == "__main__":
+    unittest.main()

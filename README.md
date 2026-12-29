@@ -4,6 +4,12 @@ Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een
 
 De ontwikkelversie 1.3.0b0 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
 
+## Installatie en distributie
+
+De beoogde route is handmatig toevoegen via een repositorylink in Home Assistant Marketplace. Zie de [installatiehandleiding en publicatiecriteria](docs/DISTRIBUTIE.md) voor de lokale vereisten, de route via HACS, catalogusopname en kwaliteitsrichtlijnen.
+
+Voor een geïsoleerde handmatige test bevat het lokale ZIP-bestand de map custom_components/mcz_regelaar. Pak uit in een tijdelijke map. Controleer de inhoud en plaats uitsluitend de integratiemap onder custom_components in de HA-configuratie. Plan de herstart zelf. De voorbeelden staan los van de integratie.
+
 ## Kies één configuratieroute
 
 De component staat in custom_components/mcz_regelaar. Beide routes gebruiken één regelaar per HA-installatie. Gebruik voor tests een geïsoleerde broker met gesimuleerde rapporten.
@@ -35,6 +41,8 @@ Voer vanuit deze repository onderstaande opdracht uit met Python 3.14.
 
 ~~~sh
 python -B tests/test_offline.py
+python -B tests/test_distribution.py
+python -B tools/build_ha.py
 ~~~
 
 De tests simuleren Home Assistant en MQTT met de standaardbibliotheek. Ze controleren geen echte HA-installatie, frontend of broker.
