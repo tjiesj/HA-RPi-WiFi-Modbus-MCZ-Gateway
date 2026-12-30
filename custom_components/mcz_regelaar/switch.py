@@ -1,6 +1,6 @@
 """Vrijgave in HA begint bij elke start uit."""
 from homeassistant.components.switch import SwitchEntity
-from .settings import DOMAIN
+from .settings import DEVICE, DOMAIN
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -10,6 +10,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class Regulation(SwitchEntity):
+    _attr_device_info = DEVICE
     _attr_name = "MCZ regeling"
     _attr_unique_id = "mcz_regelaar_regeling"
     _attr_should_poll = False

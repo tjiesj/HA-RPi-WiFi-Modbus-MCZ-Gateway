@@ -3,6 +3,7 @@ from collections.abc import Mapping
 import re
 
 DOMAIN = "mcz_regelaar"
+DEVICE = {"identifiers": {(DOMAIN, "mcz_musa_20_comfort_air_01")}, "name": "MCZ MUSA 2.0", "manufacturer": "MCZ"}
 DEFAULT_BASE = "mcz/musa01"
 PROTOCOL = "1.2"
 NUMBERS = {

@@ -11,7 +11,7 @@ DOMAIN = "mcz_regelaar"
 PREFIX = f"custom_components/{DOMAIN}/"
 FILES = {
     "__init__.py", "config_flow.py", "control.py", "climate.py", "number.py", "select.py",
-    "sensor.py", "startproef.py", "settings.py", "switch.py", "manifest.json", "strings.json", "services.yaml",
+    "binary_sensor.py", "diagnostics.py", "sensor.py", "startproef.py", "settings.py", "switch.py", "manifest.json", "strings.json", "services.yaml",
     "translations/en.json", "translations/nl.json", "brand/icon.png",
 }
 

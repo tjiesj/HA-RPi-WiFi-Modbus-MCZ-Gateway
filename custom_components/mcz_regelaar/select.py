@@ -1,5 +1,5 @@
 from homeassistant.components.select import SelectEntity
-from .settings import CHOICES, DOMAIN
+from .settings import DEVICE, CHOICES, DOMAIN
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -7,6 +7,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class Choice(SelectEntity):
+    _attr_device_info = DEVICE
     _attr_should_poll = False
 
     def __init__(self, bridge, key):

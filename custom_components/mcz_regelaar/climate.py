@@ -5,7 +5,7 @@ from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature
 from homeassistant.const import UnitOfTemperature
 from homeassistant.exceptions import HomeAssistantError
 
-from .settings import DOMAIN, NUMBERS
+from .settings import DEVICE, DOMAIN, NUMBERS
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -15,6 +15,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class Thermostat(ClimateEntity):
+    _attr_device_info = DEVICE
     _attr_name = "MCZ thermostaat"
     _attr_unique_id = "mcz_regelaar_thermostaat"
     _attr_should_poll = False

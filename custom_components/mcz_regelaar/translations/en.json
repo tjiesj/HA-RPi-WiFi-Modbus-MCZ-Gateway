@@ -5,13 +5,15 @@
         "title": "MCZ MUSA",
         "data": {
           "thermostat": "Temperature source (sensor or thermostat in °C)",
-          "base": "MQTT base topic"
+          "base": "MQTT base topic",
+          "native": "19 native sensors (only with sensors = native on the Pi)"
         }
       },
       "reconfigure": {
         "title": "Change temperature source",
         "data": {
-          "thermostat": "Temperature source (sensor or thermostat in °C)"
+          "thermostat": "Temperature source (sensor or thermostat in °C)",
+          "native": "19 native sensors (only with sensors = native on the Pi)"
         }
       }
     },
@@ -23,6 +25,150 @@
       "single_instance_allowed": "An MCZ controller is already configured.",
       "busy": "Disable regulation and wait for pending commands.",
       "reconfigure_successful": "Temperature source saved."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "gateway": {
+        "name": "Gateway"
+      },
+      "kamer": {
+        "name": "Room temperature"
+      },
+      "berekend_advies": {
+        "name": "Flame recommendation"
+      },
+      "berekende_stap": {
+        "name": "Next step"
+      },
+      "regelstatus": {
+        "name": "Control status"
+      },
+      "wachttijd": {
+        "name": "Remaining wait"
+      },
+      "laatste_bijsturing": {
+        "name": "Last adjustment"
+      },
+      "laatste_blokkering": {
+        "name": "Last interlock"
+      },
+      "laatste_blokkering_tijd": {
+        "name": "Time of last interlock"
+      },
+      "temperatuurverschil": {
+        "name": "Temperature difference"
+      },
+      "meetleeftijd": {
+        "name": "Measurement age"
+      },
+      "sim_proportioneel": {
+        "name": "Proportional simulation"
+      },
+      "sim_incrementeel": {
+        "name": "Incremental simulation"
+      },
+      "proef_resterend": {
+        "name": "Trial remaining"
+      },
+      "modbus": {
+        "name": "Modbus"
+      },
+      "fouten": {
+        "name": "Communication errors"
+      },
+      "bevestiging": {
+        "name": "Last command"
+      },
+      "gatewayreden": {
+        "name": "Gateway reason"
+      },
+      "busfout": {
+        "name": "Last bus error"
+      },
+      "start_resterend": {
+        "name": "Start authorization remaining"
+      },
+      "gatewayversie": {
+        "name": "Gateway version"
+      },
+      "laatste_communicatie": {
+        "name": "Last successful communication"
+      },
+      "raw_status": {
+        "name": "Operating status"
+      },
+      "raw_status_code": {
+        "name": "Status code R1094"
+      },
+      "raw_code": {
+        "name": "Operating code R1000"
+      },
+      "raw_request": {
+        "name": "Request"
+      },
+      "raw_flame": {
+        "name": "Requested flame"
+      },
+      "raw_power": {
+        "name": "Power level"
+      },
+      "raw_special": {
+        "name": "Special cycle B1004"
+      },
+      "raw_temp_1009": {
+        "name": "Internal temperature R1009 (indicative)"
+      },
+      "raw_temp_1014": {
+        "name": "Flue temperature R1014 (indicative)"
+      },
+      "raw_r1015": {
+        "name": "R1015 raw"
+      },
+      "raw_r1017": {
+        "name": "Requested extraction R1017 (raw)"
+      },
+      "raw_r1018": {
+        "name": "Measured extraction R1018 (raw)"
+      },
+      "raw_r1019": {
+        "name": "R1019 raw"
+      },
+      "raw_fan1_set": {
+        "name": "Fan 1 setting"
+      },
+      "raw_fan1_raw": {
+        "name": "Fan 1 actual (raw)"
+      },
+      "raw_fan2_set": {
+        "name": "Fan 2 setting"
+      },
+      "raw_fan2_raw": {
+        "name": "Fan 2 actual (raw)"
+      },
+      "raw_fan3_set": {
+        "name": "Fan 3 setting"
+      },
+      "raw_fan3_raw": {
+        "name": "Fan 3 actual (raw)"
+      }
+    },
+    "binary_sensor": {
+      "stop_vrij": {
+        "name": "Normal stop allowed"
+      },
+      "start_vrij": {
+        "name": "Basket confirmation possible"
+      },
+      "korf_bevestigen": {
+        "name": "Start allowed"
+      },
+      "mqtt_verbinding": {
+        "name": "MQTT connection"
+      },
+      "modbus_verbinding": {
+        "name": "Modbus connection"
+      }
     }
   }
 }

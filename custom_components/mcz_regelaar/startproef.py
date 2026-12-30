@@ -1,4 +1,4 @@
-"""Eenmalige A2-vrijgave voor de geïsoleerde simulator. Geen Modbus-startpad."""
+"""Eenmalige handmatige bevestiging. Een simulator gebruikt een apart topic."""
 import json
 import math
 import time
@@ -19,12 +19,23 @@ class StartPanel:
         self.used = ""
         self.last = None
 
+    def capability(self, g):
+        if not valid_report(g):
+            return None
+        if self.b.base.startswith("lab/"):
+            return g.get("simulation")
+        if (g.get("operation") is True and g.get("request") == "UIT"
+                and g.get("status_code") == 0 and g.get("code") == 0
+                and g.get("power") == 0 and g.get("special") == "NEE"):
+            return g.get("ignition")
+        return None
+
     def state(self):
         b = self.b
         g = b.gateway()
         now = time.monotonic()
-        sim = g.get("simulation") if valid_report(g) else None
-        if not (b.ui and not b.closed and not b.enabled and b.base.startswith("lab/")
+        sim = self.capability(g)
+        if not (b.ui and not b.closed and not b.enabled
                 and isinstance(sim, dict) and sim.get("ready") is True
                 and not g["active"] and not g["ready"] and not g["allow_off"]
                 and not g["fault"] and not b.logic.pending
@@ -43,7 +54,7 @@ class StartPanel:
     def update(self, *, received=False):
         now = time.monotonic()
         g = self.b.gateway()
-        sim = g.get("simulation")
+        sim = self.capability(g)
         if self.owner and (not isinstance(sim, dict) or g.get("session") != self.session
                 or sim.get("ready") is not True or g.get("fault") or g.get("active")
                 or g.get("allow_off") or g.get("ready") or not 0 <= time.time()-g.get("stamp", 0) <= 8
@@ -56,9 +67,8 @@ class StartPanel:
         mode, remaining = self.state()
         for key, on in (("korf_bevestigen", mode == "basket"), ("start_vrij", mode == "start")):
             entity = "binary_sensor.mcz_" + key
-            self.b.outputs.add(entity)
-            self.b.h.states.async_set(entity, "on" if on else "off")
-        self.b.put("start_resterend", remaining, "Startvrijgave simulatie", "s")
+            self.b.output(entity, "on" if on else "off")
+        self.b.put("start_resterend", remaining, "Startvrijgave", "s")
 
     async def request(self, call, op):
         b = self.b
@@ -68,20 +78,29 @@ class StartPanel:
             word = "LEEG" if op == "basket" else "AAN"
             if (not user or op not in ("basket", "start") or call.data.get("bevestig") != word
                     or self.state()[0] != op or (op == "start" and self.owner != user)):
-                raise HomeAssistantError("Geen geldige startproef of bevestiging.")
+                raise HomeAssistantError("Geen geldige startvrijgave of bevestiging.")
             msg = dict(op=op, nonce=g["nonce"], session=g["session"],
                        stamp=time.time(), grant=self.grant)
+            simulated = b.base.startswith("lab/")
+            if not simulated:
+                if getattr(call.context, "parent_id", None):
+                    raise HomeAssistantError("Bevestig rechtstreeks in de interface.")
+                msg.update(operator=user, checked=True)
             if op == "basket":
                 self.owner, self.session, self.grant = user, g["session"], g["nonce"]
                 self.last = time.monotonic()
                 self.deadline = self.last + 300
             else:
                 self.reset()
+            if op == "start" and not simulated:
+                if b.start_timer:
+                    b.start_timer.cancel()
+                b.start_timer = b.h.loop.call_later(15, b.check_start, g["nonce"])
             self.used = g["nonce"]
             self.update()
             try:
                 await b.h.services.async_call("mqtt", "publish", dict(
-                    topic=b.base + "/sim/power", payload=json.dumps(msg),
+                    topic=b.base + ("/sim/power" if simulated else "/ha/step"), payload=json.dumps(msg),
                     retain=False, qos=0), blocking=True)
             except BaseException:
                 self.reset()

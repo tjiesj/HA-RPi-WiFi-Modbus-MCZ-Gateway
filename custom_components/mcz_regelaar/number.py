@@ -1,5 +1,5 @@
 from homeassistant.components.number import NumberEntity
-from .settings import DOMAIN, NUMBERS
+from .settings import DEVICE, DOMAIN, NUMBERS
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -7,6 +7,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class Setting(NumberEntity):
+    _attr_device_info = DEVICE
     _attr_should_poll = False
 
     def __init__(self, bridge, key):

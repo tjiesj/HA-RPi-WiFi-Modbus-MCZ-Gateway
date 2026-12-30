@@ -5,13 +5,15 @@
         "title": "MCZ MUSA",
         "data": {
           "thermostat": "Temperatuurbron (sensor of thermostaat in °C)",
-          "base": "MQTT-basispad"
+          "base": "MQTT-basispad",
+          "native": "19 native sensoren (alleen met sensors = native op de Pi)"
         }
       },
       "reconfigure": {
         "title": "Temperatuurbron wijzigen",
         "data": {
-          "thermostat": "Temperatuurbron (sensor of thermostaat in °C)"
+          "thermostat": "Temperatuurbron (sensor of thermostaat in °C)",
+          "native": "19 native sensoren (alleen met sensors = native op de Pi)"
         }
       }
     },
@@ -23,6 +25,150 @@
       "single_instance_allowed": "Er is al een MCZ-regelaar geconfigureerd.",
       "busy": "Zet de regeling uit en wacht tot de lopende opdracht klaar is.",
       "reconfigure_successful": "Temperatuurbron opgeslagen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "gateway": {
+        "name": "Gateway"
+      },
+      "kamer": {
+        "name": "Kamertemperatuur"
+      },
+      "berekend_advies": {
+        "name": "Vlamadvies"
+      },
+      "berekende_stap": {
+        "name": "Volgende stap"
+      },
+      "regelstatus": {
+        "name": "Regelstatus"
+      },
+      "wachttijd": {
+        "name": "Resterende wachttijd"
+      },
+      "laatste_bijsturing": {
+        "name": "Laatste bijsturing"
+      },
+      "laatste_blokkering": {
+        "name": "Laatste blokkering"
+      },
+      "laatste_blokkering_tijd": {
+        "name": "Tijdstip blokkering"
+      },
+      "temperatuurverschil": {
+        "name": "Temperatuurverschil"
+      },
+      "meetleeftijd": {
+        "name": "Meetleeftijd"
+      },
+      "sim_proportioneel": {
+        "name": "Simulatie proportioneel"
+      },
+      "sim_incrementeel": {
+        "name": "Simulatie incrementeel"
+      },
+      "proef_resterend": {
+        "name": "Resterende proef"
+      },
+      "modbus": {
+        "name": "Modbus"
+      },
+      "fouten": {
+        "name": "Communicatiefouten"
+      },
+      "bevestiging": {
+        "name": "Laatste opdracht"
+      },
+      "gatewayreden": {
+        "name": "Gatewayreden"
+      },
+      "busfout": {
+        "name": "Laatste busfout"
+      },
+      "start_resterend": {
+        "name": "Resterende startvrijgave"
+      },
+      "gatewayversie": {
+        "name": "Gatewayversie"
+      },
+      "laatste_communicatie": {
+        "name": "Laatste succesvolle communicatie"
+      },
+      "raw_status": {
+        "name": "Werkingsstatus"
+      },
+      "raw_status_code": {
+        "name": "Statuscode r1094"
+      },
+      "raw_code": {
+        "name": "Werkingscode r1000"
+      },
+      "raw_request": {
+        "name": "Aanvraag"
+      },
+      "raw_flame": {
+        "name": "Gevraagde vlam"
+      },
+      "raw_power": {
+        "name": "Vermogensniveau"
+      },
+      "raw_special": {
+        "name": "Speciale cyclus b1004"
+      },
+      "raw_temp_1009": {
+        "name": "Sensor r1009 indicatief"
+      },
+      "raw_temp_1014": {
+        "name": "Rookgas r1014 indicatief"
+      },
+      "raw_r1015": {
+        "name": "R1015 ruw"
+      },
+      "raw_r1017": {
+        "name": "Afzuiging gevraagd r1017 ruw"
+      },
+      "raw_r1018": {
+        "name": "Afzuiging gemeten r1018 ruw"
+      },
+      "raw_r1019": {
+        "name": "R1019 ruw"
+      },
+      "raw_fan1_set": {
+        "name": "Ventilator 1 instelling"
+      },
+      "raw_fan1_raw": {
+        "name": "Ventilator 1 actueel ruw"
+      },
+      "raw_fan2_set": {
+        "name": "Ventilator 2 instelling"
+      },
+      "raw_fan2_raw": {
+        "name": "Ventilator 2 actueel ruw"
+      },
+      "raw_fan3_set": {
+        "name": "Ventilator 3 instelling"
+      },
+      "raw_fan3_raw": {
+        "name": "Ventilator 3 actueel ruw"
+      }
+    },
+    "binary_sensor": {
+      "stop_vrij": {
+        "name": "Normale stop vrij"
+      },
+      "start_vrij": {
+        "name": "Korfbevestiging mogelijk"
+      },
+      "korf_bevestigen": {
+        "name": "Start vrij"
+      },
+      "mqtt_verbinding": {
+        "name": "MQTT-verbinding"
+      },
+      "modbus_verbinding": {
+        "name": "Modbus-verbinding"
+      }
     }
   }
 }

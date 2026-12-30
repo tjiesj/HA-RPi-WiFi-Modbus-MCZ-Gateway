@@ -33,6 +33,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema({
             vol.Required("thermostat"): source_selector(),
             vol.Required("base", default=DEFAULT_BASE): str,
+            vol.Optional("native", default=False): bool,
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
@@ -46,10 +47,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             source = user_input["thermostat"]
             if valid_source(self.hass.states.get(source), source):
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={"thermostat": source})
+                    entry, data_updates=user_input)
             errors["thermostat"] = "invalid_thermostat"
         return self.async_show_form(
             step_id="reconfigure", errors=errors,
             data_schema=vol.Schema({
-                vol.Required("thermostat", default=entry.data["thermostat"]): source_selector()
+                vol.Required("thermostat", default=entry.data["thermostat"]): source_selector(),
+                vol.Optional("native", default=entry.data.get("native",False)): bool,
             }))

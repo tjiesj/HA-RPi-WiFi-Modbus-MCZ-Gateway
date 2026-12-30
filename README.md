@@ -2,7 +2,7 @@
 
 Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een afzonderlijke MQTT-gateway. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
-De ontwikkelversie 1.3.0b3 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
+Versie 1.3.1 is lokaal gebouwd. MQTT-basisprotocol 1.2. Gebruik voor bediening een bijpassende gateway 1.3.1. De nieuwe versie is nog niet live gevalideerd. Zie [CHANGELOG](CHANGELOG.md).
 
 ## Installatie en distributie
 
@@ -37,7 +37,7 @@ Maak bij overstappen eerst een back-up. Zet de regeling uit en verwijder het oud
 
 De interface-route leest availability, state, ha/report en ha/error onder het gekozen basispad. Opdrachten gaan uitsluitend naar ha/step. De thermostaat wordt alleen uitgelezen. AUTO gebruikt de kamertemperatuur. MAN gebruikt de handmatige doelstand.
 
-Begin uitsluitend in Monitor. De regeling kan bij lokale vrijgave de vlamstand wijzigen en bij aparte vrijgave een normale stop aanvragen. Alleen een beheerder kan die stop bevestigen. Er is geen ontstekingsfunctie. Uitschakelen van de regeling laat de kachel mogelijk op de laatste stand branden. Controleer het toestel ter plaatse.
+Begin in Monitor. Uitschakelen van de regeling laat de kachel mogelijk op de laatste stand branden. Controleer het toestel ter plaatse. Een handmatig startverzoek met een geschikte gateway kan de kachel daadwerkelijk starten.
 
 ## Pellettoevoer in de interface
 
@@ -62,30 +62,16 @@ nieuwe meting is de sensor niet beschikbaar. De labels beschrijven het
 toerental van de pellettoevoer. De schaal en eenheid zijn onbekend.
 Het register bewijst geen pellettransport en bepaalt geen vlamstand.
 
-## Bediening 1.3.0b3 · uitsluitend offline beproefd
+## Migratie en bediening 1.3.1
 
-De [interfacekaart](examples/kaart_ui.yaml) en [YAML-kaart](examples/kaart.yaml)
-gebruiken voor normale stop lang indrukken en daarna bevestigen. Kort en dubbel
-tikken voeren niets uit. Vervang oude kaarten afzonderlijk. De oude bevestiging
-`UIT` wordt geweigerd. De nieuwe actie vereist `NORMALE STOP`. Controleer
-ook eigen scripts die de oude actie gebruikten. De knop is geen noodstop.
-De afzonderlijke Stopproef vraagt een compatibele, lokaal vrijgegeven gateway.
-De vermogensregeling kan hierbij uit blijven. Monitor geeft geen stop vrij.
-
-**Start is een simulatie.** Alleen een simulatierapport onder een basispad
-dat met `lab/` begint kan de extra knoppen tonen. De echte gateway biedt
-deze functie niet aan. De simulatie gebruikt uitsluitend `<basis>/sim/power`.
-De beheerder bevestigt eerst dat de branderkorf leeg, schoon en correct
-teruggeplaatst is. Daarna heeft dezelfde gebruiker maximaal 300 seconden
-om één start te simuleren. Beide acties vragen lang indrukken en bevestigen.
-De knoppen zijn gekoppeld aan `binary_sensor.mcz_korf_bevestigen` en
-`binary_sensor.mcz_start_vrij`. De resterende tijd staat in
-`sensor.mcz_start_resterend`. De simulatie vereist rust, zonder aparte
-afkoeltimer of temperatuurgrens. Er is geen automatische start of herhaling.
-
-De kaart voorkomt onbedoelde tikken. De beheerdersacties zijn ook buiten
-de kaart aanroepbaar. De software kan het fysieke legen van de korf niet
-vaststellen. Er is geen detectie van een leeg pelletreservoir toegevoegd.
+1. Bewaar een volledige HA-back-up, dashboard, instellingen en vorige versie. Schakel de regeling en oude YAML-automatiseringen uit. Gebruik alleen de interfaceconfiguratie voor 1.3.1-bediening. Behoud bij een update de bestaande configuratie-entry. Controleer afhankelijkheden van oude helpers en templates voor je verweesde exemplaren opruimt.
+2. Installeer handmatig via Marketplace zodra de release beschikbaar is. Gebruik voor een lokale test de uitgepakte integratiemap zoals hierboven beschreven. Plaats geen dubbele integratiemappen. Controleer de configuratie, herstart HA op een gekozen moment en controleer de logs. De versie in Marketplace kan bij een handmatige installatie achterlopen.
+3. Behoud standaard de bestaande 19 MQTT Discovery-sensoren. Voor één apparaat op een eigen broker kies je eerst op de Pi `sensors = native`. Dit trekt de 19 Discovery-configuraties voor alle gebruikers van die broker in. Wacht tot de oorspronkelijke sensoren vrij zijn. Selecteer daarna via Opnieuw configureren de native sensoren. Activeer nooit beide routes samen. Controleer de 19 namen en pas eigen kaartverwijzingen aan. Een andere toewijzing kan de historie onderbreken. Bij terugkeer eerst de native optie uitzetten, daarna Discovery herstellen.
+4. Gebruik de volledige [kaart voor de kaarteditor](examples/kaart_ui.yaml). Vervang oude stopknoppen met het bevestigingswoord UIT. De nieuwe actie vereist NORMALE STOP. Kort of dubbel tikken doet niets. Houd de knop ingedrukt en bevestig. De beheerdersacties zijn ook buiten de kaart aanroepbaar. De knoppen zijn daarom geen authenticatie. Beperk beheerdersrechten en MQTT-publicatierechten. Alleen HA mag naar ha/step schrijven.
+5. De gateway staat standaard op monitor. Alleen na expliciete lokale configuratie van `mode = control` kan hij in Bediening werken. Aparte terminalproeven blijven beschikbaar voor diagnose. Controleer bij de eerste ingebruikname of de regeling uit staat. Verifieer Modbus, MQTT, laatste communicatie, gatewayversie, meetleeftijd en de 19 waarden. De MQTT-status geeft recent gatewayverkeer weer.
+6. In rust controleert de beheerder ter plaatse dat het paneel alarmvrij is en de branderkorf leeg, schoon en correct teruggeplaatst is. De software meet dit niet zelf. Houd de korfknop ingedrukt en bevestig. Dezelfde gebruiker kan binnen 300 seconden één keer de startknop ingedrukt houden en bevestigen. Een startfase bewijst geen geslaagde verbranding. Er is geen temperatuurstart. De normale stop vraagt stabiel bedrijf en afzonderlijke bevestiging. Controleer de naloop op het paneel. Gebruik de HA-knop nooit als noodstop. Bij een onzekere uitkomst niet herhalen.
+7. MAN kiest een doelstand tussen 1 en 5. AUTO volgt de externe kamertemperatuur. Na expliciete inschakeling wordt per vers rapport om de 5 s geëvalueerd. Maximaal één stap per opdracht, minimaal 60 s tussen stappen. Tijdens een speciale cyclus wordt niet bijgestuurd. Na uitval opnieuw controleren. De startvrijgave en de regeling worden niet hersteld.
+8. Herstel bij problemen de back-up, vorige component en bijpassende kaart met regeling uit. Updates blijven bij Marketplace. De integratie voegt geen eigen updater of onbeveiligde startknop toe.
 
 ## Offline tests
 

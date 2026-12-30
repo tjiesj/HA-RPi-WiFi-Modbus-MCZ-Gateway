@@ -5,7 +5,30 @@ from homeassistant.components import mqtt
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.core import callback
 
-from .settings import DOMAIN
+from .diagnostics import Diagnostic, SENSORS
+from .settings import DEVICE, DOMAIN
+
+RAW = {
+    "status": "werkingsstatus",
+    "status_code": "statuscode_r1094",
+    "code": "werkingscode_r1000",
+    "request": "aanvraag",
+    "flame": "gevraagde_vlam",
+    "power": "vermogensniveau",
+    "special": "speciale_cyclus_b1004",
+    "temp_1009": "sensor_r1009_indicatief",
+    "temp_1014": "rookgas_r1014_indicatief",
+    "r1015": "r1015_ruw",
+    "r1017": "afzuiging_gevraagd_r1017_ruw",
+    "r1018": "afzuiging_gemeten_r1018_ruw",
+    "r1019": "r1019_ruw",
+    "fan1_set": "ventilator_1_instelling",
+    "fan1_raw": "ventilator_1_actueel_ruw",
+    "fan2_set": "ventilator_2_instelling",
+    "fan2_raw": "ventilator_2_actueel_ruw",
+    "fan3_set": "ventilator_3_instelling",
+    "fan3_raw": "ventilator_3_actueel_ruw"
+}
 
 LABELS = {
     311: "Pellettoevoer stand 1",
@@ -19,10 +42,27 @@ EXPIRE_SECONDS = 45  # Gelijk aan de MQTT Discovery-sensor voor de ruwe waarde.
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([PelletFeed(hass.data[DOMAIN])])
+    bridge = hass.data[DOMAIN]
+    entities = [PelletFeed(bridge), *(Reading(bridge, key) for key in SENSORS)]
+    if entry.data.get("native"):
+        entities.extend(Telemetry(bridge, key) for key in RAW)
+        bridge.cleanup.append(await mqtt.async_subscribe(
+            hass, bridge.base + "/state", bridge.telemetry))
+    async_add_entities(entities)
+
+
+class Reading(Diagnostic, SensorEntity):
+    @property
+    def native_value(self):
+        return self.reading[0]
+
+    @property
+    def native_unit_of_measurement(self):
+        return self.reading[1].get("unit_of_measurement")
 
 
 class PelletFeed(SensorEntity):
+    _attr_device_info = DEVICE
     _attr_name = "MCZ Pellettoevoer"
     _attr_unique_id = "mcz_regelaar_pellettoevoer"
     _attr_should_poll = False
@@ -90,3 +130,9 @@ class PelletFeed(SensorEntity):
         if self.raw != raw:
             self.raw = raw
             self.async_write_ha_state()
+
+
+class Telemetry(Reading):
+    def __init__(self, bridge, key):
+        super().__init__(bridge, "musa_2_0_" + RAW[key])
+        self._attr_translation_key = "raw_" + key

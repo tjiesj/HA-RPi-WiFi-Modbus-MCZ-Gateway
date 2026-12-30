@@ -1,0 +1,182 @@
+title: MCZ MUSA
+views:
+  - title: MCZ MUSA
+    path: mcz
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: thermostat
+            entity: climate.mcz_thermostaat
+          - type: entities
+            title: MCZ MUSA 2.0
+            show_header_toggle: false
+            entities:
+              - sensor.mcz_kamer
+              - number.mcz_doeltemperatuur
+              - number.mcz_temperatuurcorrectie
+              - select.mcz_modus
+              - type: conditional
+                conditions:
+                  - entity: select.mcz_modus
+                    state: MAN
+                row:
+                  entity: number.mcz_handmatige_vlam
+              - type: conditional
+                conditions:
+                  - entity: select.mcz_modus
+                    state: AUTO
+                row:
+                  entity: select.mcz_strategie
+              - sensor.mcz_gateway
+              - switch.mcz_regeling
+              - sensor.mcz_musa_2_0_gevraagde_vlam
+              - sensor.mcz_musa_2_0_vermogensniveau
+              - entity: sensor.mcz_pellettoevoer
+                name: Pellettoevoer
+              - entity: sensor.mcz_musa_2_0_r1019_ruw
+                name: Toerental pellettoevoer (R1019 ruw)
+              - sensor.mcz_berekend_advies
+              - sensor.mcz_berekende_stap
+              - sensor.mcz_regelstatus
+              - sensor.mcz_wachttijd
+              - sensor.mcz_bevestiging
+          - type: markdown
+            content: |-
+              {% set g = 'sensor.mcz_gateway' %}
+              {% if states(g) in ['Proef','Monitor','Stopproef','Bediening'] %}
+              **{{ state_attr(g,'status') }}** · code {{ state_attr(g,'code') }}
+
+              Ventilatoren {{ (state_attr(g,'fans') or []) | join(' / ') }}
+
+              Rookgastemperatuur (indicatief) {{ state_attr(g,'temp') }} °C
+              {% else %}
+              Geen verbinding met de gateway.
+              {% endif %}
+
+              **De regeling uitzetten stopt de kachel niet.** Vlamadvies 0 betekent geen geldig advies.
+              {% if is_state('binary_sensor.mcz_start_vrij', 'on') %}
+              startvrijgave nog {{ states('sensor.mcz_start_resterend') }} s.
+              {% endif %}
+
+              Houd een beschikbare knop ingedrukt en bevestig de opdracht.
+          - type: conditional
+            conditions:
+              - entity: binary_sensor.mcz_korf_bevestigen
+                state: "on"
+            card:
+              type: button
+              name: Branderkorf controleren
+              icon: mdi:check-circle-outline
+              tap_action:
+                action: none
+              double_tap_action:
+                action: none
+              hold_action:
+                action: perform-action
+                perform_action: mcz_regelaar.bevestig_korf
+                data:
+                  bevestig: "LEEG"
+                confirmation:
+                  text: "Bevestig je dat de branderkorf leeg, schoon en correct teruggeplaatst is? Is het paneel alarmvrij? De vrijgave geldt maximaal vijf minuten."
+          - type: conditional
+            conditions:
+              - entity: binary_sensor.mcz_start_vrij
+                state: "on"
+            card:
+              type: button
+              name: Kachel starten
+              icon: mdi:fire
+              tap_action:
+                action: none
+              double_tap_action:
+                action: none
+              hold_action:
+                action: perform-action
+                perform_action: mcz_regelaar.handmatige_start
+                data:
+                  bevestig: "AAN"
+                confirmation:
+                  text: "De kachel nu echt starten? Bevestig alleen ter plaatse zonder alarm. De vrijgave vervalt direct."
+          - type: conditional
+            conditions:
+              - entity: binary_sensor.mcz_stop_vrij
+                state: "on"
+            card:
+              type: button
+              name: Normale stop aanvragen
+              icon: mdi:fire-off
+              tap_action:
+                action: none
+              double_tap_action:
+                action: none
+              hold_action:
+                action: perform-action
+                perform_action: mcz_regelaar.normale_stop
+                data:
+                  bevestig: "NORMALE STOP"
+                confirmation:
+                  text: "Normale stop aanvragen? Controleer het paneel en volg de naloop."
+          - type: entities
+            title: Regelparameters
+            show_header_toggle: false
+            entities:
+              - number.mcz_minimumvlam
+              - number.mcz_maximumvlam
+              - number.mcz_temperatuur_per_stap
+              - number.mcz_hysterese
+              - number.mcz_wachttijd_omhoog
+              - number.mcz_wachttijd_omlaag
+              - number.mcz_time_out_thermostaat
+          - type: entities
+            title: Diagnose
+            show_header_toggle: false
+            entities:
+              - sensor.mcz_musa_2_0_werkingsstatus
+              - sensor.mcz_musa_2_0_werkingscode_r1000
+              - sensor.mcz_musa_2_0_sensor_r1009_indicatief
+              - sensor.mcz_musa_2_0_rookgas_r1014_indicatief
+              - sensor.mcz_musa_2_0_afzuiging_gevraagd_r1017_ruw
+              - sensor.mcz_musa_2_0_afzuiging_gemeten_r1018_ruw
+              - sensor.mcz_gatewayversie
+              - binary_sensor.mcz_mqtt_verbinding
+              - binary_sensor.mcz_modbus_verbinding
+              - sensor.mcz_laatste_communicatie
+              - sensor.mcz_modbus
+              - sensor.mcz_gatewayreden
+              - sensor.mcz_proef_resterend
+              - sensor.mcz_meetleeftijd
+              - sensor.mcz_temperatuurverschil
+              - sensor.mcz_laatste_bijsturing
+              - sensor.mcz_laatste_blokkering
+              - sensor.mcz_laatste_blokkering_tijd
+              - sensor.mcz_fouten
+          - type: history-graph
+            title: Kamer en doel
+            hours_to_show: 6
+            entities:
+              - sensor.mcz_kamer
+              - number.mcz_doeltemperatuur
+          - type: history-graph
+            title: Vlam en simulaties
+            hours_to_show: 6
+            entities:
+              - sensor.mcz_musa_2_0_gevraagde_vlam
+              - sensor.mcz_sim_proportioneel
+              - sensor.mcz_sim_incrementeel
+          - type: history-graph
+            title: Vermogen
+            hours_to_show: 6
+            entities:
+              - sensor.mcz_musa_2_0_vermogensniveau
+          - type: history-graph
+            title: Rookgas
+            hours_to_show: 6
+            entities:
+              - sensor.mcz_musa_2_0_rookgas_r1014_indicatief
+          - type: history-graph
+            title: Ventilatoren
+            hours_to_show: 6
+            entities:
+              - sensor.mcz_musa_2_0_ventilator_1_actueel_ruw
+              - sensor.mcz_musa_2_0_ventilator_2_actueel_ruw
+              - sensor.mcz_musa_2_0_ventilator_3_actueel_ruw

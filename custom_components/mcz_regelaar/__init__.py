@@ -15,7 +15,7 @@ from .control import Controller, number as parse_number
 
 from .settings import CHOICES, DEFAULT_BASE, DOMAIN, NUMBERS, PROTOCOL, valid_report, validate_base, valid_setting, valid_source
 
-PLATFORMS = ["switch", "number", "select", "climate", "sensor"]
+PLATFORMS = ["switch", "number", "select", "climate", "sensor", "binary_sensor"]
 CONFIG_SCHEMA=vol.Schema({DOMAIN:vol.Schema({vol.Required('thermostat'):vol.Match(r'^climate[.][a-z0-9_]+$')})},extra=vol.ALLOW_EXTRA)
 LOG=logging.getLogger(__name__)
 SW='input_boolean.mcz_regeling'
@@ -44,6 +44,11 @@ class Bridge:
         self.closed = False
         self.cleanup = []
         self.outputs = set()
+        self.listeners = {}
+        self.readings = {}
+        self.last_success = None
+        self.last_message = None
+        self.telemetry_timer = None
         self.timer = None
         self.thermostat=thermostat
         self.h=hass
@@ -52,6 +57,7 @@ class Bridge:
         self.nonce=''
         self.last_tick=0
         self.stop_session=None
+        self.start_timer=None
         self.panel = StartPanel(self)
 
     def refresh_climate(self):
@@ -75,6 +81,8 @@ class Bridge:
             if key == G:
                 if not self.online or not self.report:
                     return "unavailable"
+                if self.report.get("operation") is True:
+                    return "Bediening"
                 if self.report.get("stop_only") is True and not self.report["active"]:
                     return "Stopproef"
                 return "Proef" if self.report["active"] else "Monitor"
@@ -82,12 +90,24 @@ class Bridge:
         item=self.h.states.get(key)
         return item.state if item else 'unknown'
 
+    def output(self, entity, value, attrs=None):
+        attrs = attrs or {}
+        if self.ui:
+            if self.readings.get(entity) == (value, attrs):
+                return
+            self.readings[entity] = (value, attrs)
+            listener = self.listeners.get(entity)
+            if listener is not None and listener.hass:
+                listener.async_write_ha_state()
+        else:
+            self.outputs.add(entity)
+            self.h.states.async_set(entity, "unknown" if value is None else str(value), attrs)
+
     def put(self,key,value,label,unit=None):
-        self.outputs.add('sensor.mcz_'+key)
-        attrs={'friendly_name':'MCZ '+label, 'mcz_virtual': True}
+        attrs = {"friendly_name":"MCZ "+label,"mcz_virtual":True}
         if unit:
-            attrs['unit_of_measurement']=unit
-        self.h.states.async_set('sensor.mcz_'+key,'unknown' if value is None else str(value),attrs)
+            attrs["unit_of_measurement"] = unit
+        self.output("sensor.mcz_"+key, value, attrs)
 
     def inputs(self,t):
         s=self.h.states.get(self.thermostat)
@@ -139,7 +159,7 @@ class Bridge:
         if not valid_report(g):
             return False
         mode = self.state(G)
-        permit = ((mode == "Proef" and g["active"]) or
+        permit = ((mode in ("Proef", "Bediening") and g["active"]) or
                   (self.ui and mode == "Stopproef" and g.get("stop_only") is True
                    and not g["active"]))
         return (not self.closed and permit and not g["fault"] and 1 <= g["flame"] <= 5
@@ -156,13 +176,18 @@ class Bridge:
             await self.disable('')
             cmd = dict(v=PROTOCOL, nonce=g['nonce'], session=g['session'], to=0,
                        ts=int(t), wait=60, **{'from': g['flame']})
-            if g.get("stop_only") is True:
+            if g.get("stop_only") is True or g.get("operation") is True:
                 cmd["intent"] = "normal_stop"
             await self.send(cmd)
             self.put('regelstatus','UIT gevraagd, controleer naloop op paneel','Regelstatus')
             if self.timer:
                 self.timer.cancel()
             self.timer = self.h.loop.call_later(15,self.check_off,g['nonce'])
+
+    @callback
+    def check_start(self, nonce):
+        if not self.closed and self.gateway().get("confirmed") != nonce:
+            self.h.async_create_task(self.disable("Start onbevestigd, niet herhalen"))
 
     @callback
     def check_off(self,nonce):
@@ -177,7 +202,7 @@ class Bridge:
             g=self.gateway()
             p=self.inputs(t)
             if (not self.logic.held and self.nonce==g.get('nonce') and t-self.last_tick<4.8
-                    and p['gateway'] in ('Proef','Monitor','Stopproef')):
+                    and p['gateway'] in ('Proef','Monitor','Stopproef','Bediening')):
                 return
             self.nonce=g.get('nonce')
             self.last_tick=t
@@ -190,6 +215,8 @@ class Bridge:
                 if r['disable']:
                     await self.disable(r['reason'])
                 elif r['command'] and self.state(SW)=='on':
+                    if g.get("operation") is True:
+                        r["command"]["intent"] = "step"
                     await self.send(r['command'])
             except Exception:
                 LOG.exception('MCZ-regeling onderbroken')
@@ -207,12 +234,10 @@ class Bridge:
             self.refresh_climate()
             put("kamer", p["room"] if 0 <= p["age"] < p["timeout"] else None, "Kamertemperatuur", "°C")
             fresh = g and -2 <= time.time() - g["stamp"] <= 12
-            self.h.states.async_set(G, self.state(G) if fresh else "unavailable", g if fresh else {})
+            self.output(G, self.state(G) if fresh else "unavailable", g if fresh else {})
             allowed = self.stop_allowed(g, time.time())
             self.panel.update()
-            self.h.states.async_set("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
-            self.outputs.add("binary_sensor.mcz_stop_vrij")
-            self.outputs.add(G)
+            self.output("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
         put('berekend_advies',r['advice'],'Berekend advies')
         put('berekende_stap',('Stand behouden' if r['next']==g.get('flame') else 'Vlam '+str(r['next']))
             if r['next'] else 'Geen geldig advies','Volgende stap')
@@ -226,7 +251,15 @@ class Bridge:
         put('sim_proportioneel',r['prop'],'Simulatie proportioneel')
         put('sim_incrementeel',r['inc'],'Simulatie incrementeel')
         put('proef_resterend',g.get('seconds') if p['gateway'] in ('Proef', 'Stopproef') else 0,'Resterende proef','s')
-        online=p['gateway'] in ('Monitor','Proef','Stopproef') and -2<=time.time()-g.get('stamp',0)<12
+        online=p['gateway'] in ('Monitor','Proef','Stopproef','Bediening') and -2<=time.time()-g.get('stamp',0)<12
+        if self.ui:
+            if online:
+                self.last_success = g["stamp"]
+            connected = self.online and self.last_message is not None and time.monotonic()-self.last_message <= 12
+            self.output("binary_sensor.mcz_mqtt_verbinding", "on" if connected else "off")
+            self.output("binary_sensor.mcz_modbus_verbinding", "on" if online else "off")
+            put("gatewayversie", g.get("software"), "Gatewayversie")
+            put("laatste_communicatie", iso(self.last_success), "Laatste communicatie")
         err=self.h.states.get('sensor.mcz_busfout')
         recent=err and err.attributes.get('stamp',0)>=g.get('stamp',0)
         put('modbus','OK' if online else ('Fout' if recent else 'Geen vers rapport'),'Modbus')
@@ -239,6 +272,30 @@ class Bridge:
 
 
     @callback
+    def telemetry(self, msg=None):
+        from .sensor import RAW
+        if self.closed or (msg is not None and (msg.retain or not self.online)):
+            return
+        if self.telemetry_timer:
+            self.telemetry_timer.cancel()
+            self.telemetry_timer = None
+        try:
+            values = json.loads(msg.payload) if msg else {}
+        except (ValueError, RecursionError):
+            values = {}
+        if not isinstance(values, dict):
+            values = {}
+        if values:
+            self.telemetry_timer = self.h.loop.call_later(45, self.telemetry)
+        for key, suffix in RAW.items():
+            value = values.get(key)
+            if type(value) not in (str,int,float) or len(str(value)) > 100:
+                value = "unavailable"
+            unit = "°C" if key.startswith("temp_") else "%" if key=="power" else None
+            self.output("sensor.mcz_musa_2_0_"+suffix, value,
+                        {"unit_of_measurement": unit} if unit else {})
+
+    @callback
     def receive(self, msg):
         if self.closed:
             return
@@ -246,6 +303,8 @@ class Bridge:
             self.online = msg.payload == "online"
             if not self.online:
                 self.report = {}
+                if self.telemetry_timer:
+                    self.telemetry()
                 if self.feed is not None:
                     self.feed.clear()
         elif msg.topic == self.base + "/ha/report":
@@ -255,6 +314,9 @@ class Bridge:
                 data = json.loads(msg.payload)
             except (ValueError, RecursionError):
                 data = None
+            if self.enabled and self.report and valid_report(data) and (
+                    self.report["session"] != data["session"] or data["stamp"]-self.report["stamp"] > 12):
+                self.logic.held = "Gatewayrapport onderbroken"
             self.report = data if valid_report(data) else {}
         elif msg.topic == self.base + "/ha/error":
             self.report = {}
@@ -263,11 +325,11 @@ class Bridge:
             except (ValueError, RecursionError):
                 error = None
             if isinstance(error, dict) and type(error.get("stamp")) is int:
-                self.h.states.async_set("sensor.mcz_busfout", str(error.get("reason"))[:180], error)
-                self.outputs.add("sensor.mcz_busfout")
+                self.output("sensor.mcz_busfout", str(error.get("reason"))[:180], error)
         else:
             return
         if self.ui:
+            self.last_message = time.monotonic()
             self.panel.update(received=msg.topic == self.base + "/ha/report")
         # MQTT-callbacks kunnen elkaar inhalen voordat de geplande tick loopt.
         if self.enabled and (not self.report or not self.report["active"]
@@ -279,16 +341,21 @@ class Bridge:
     @callback
     def refresh_buttons(self, now):
         if not self.closed:
+            if self.report and not -2 <= time.time()-self.report["stamp"] <= 12:
+                self.report = {}
+                if self.enabled:
+                    self.logic.held = "Gatewayrapport verlopen"
+                self.h.async_create_task(self.tick())
             self.panel.update()
             allowed = self.stop_allowed(self.gateway(), time.time())
-            self.h.states.async_set("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
+            self.output("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
 
     def register(self):
         if self.ui:
             self.cleanup.append(async_track_time_interval(
                 self.h, self.refresh_buttons, timedelta(seconds=1)))
             for name, handler, word in (("bevestig_korf", self.panel.basket, "LEEG"),
-                                        ("startproef", self.panel.start, "AAN")):
+                                        ("handmatige_start", self.panel.start, "AAN")):
                 async_register_admin_service(self.h, DOMAIN, name, handler,
                     schema=vol.Schema({vol.Required("bevestig"): word}))
                 self.cleanup.append(lambda n=name: self.h.services.async_remove(DOMAIN, n))
@@ -297,11 +364,15 @@ class Bridge:
         self.cleanup.append(lambda: self.h.services.async_remove(DOMAIN, "normale_stop"))
 
     def close(self):
+        if self.telemetry_timer:
+            self.telemetry_timer.cancel()
         self.closed = True
         self.panel.reset()
         self.enabled = False
         if self.timer:
             self.timer.cancel()
+        if self.start_timer:
+            self.start_timer.cancel()
         for remove in reversed(self.cleanup):
             remove()
         for entity in self.outputs:

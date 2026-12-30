@@ -35,7 +35,7 @@ def modules():
     result = {}
     for path in ("const", "config_entries", "core", "helpers.event", "helpers.service",
                  "helpers.selector", "exceptions", "components.mqtt", "components.number",
-                 "components.sensor", "components.climate", "components.switch", "components.select"):
+                 "components.binary_sensor", "components.sensor", "components.climate", "components.switch", "components.select"):
         key = "homeassistant"
         parent = result.setdefault(key, ModuleType(key))
         for name in path.split("."):
@@ -55,6 +55,7 @@ def modules():
     ha.components.climate.ClimateEntity = Entity
     ha.components.climate.ClimateEntityFeature = SimpleNamespace(TARGET_TEMPERATURE=1)
     ha.components.climate.HVACMode = SimpleNamespace(OFF="off", HEAT="heat")
+    ha.components.binary_sensor.BinarySensorEntity = Entity
     ha.components.sensor.SensorEntity = Entity
     ha.components.switch.SwitchEntity = Entity
     ha.components.number.NumberEntity = Entity
@@ -66,7 +67,7 @@ def modules():
 fake = modules()
 with patch.dict(sys.modules, fake):
     import mcz_regelaar as app
-    from mcz_regelaar import climate, config_flow, number, select, sensor, switch
+    from mcz_regelaar import binary_sensor, climate, config_flow, number, select, sensor, switch
 
 
 def report(**changes):
@@ -109,7 +110,7 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         self.h.data[app.DOMAIN] = self.b
         entities = []
         await sensor.async_setup_entry(self.h, self.entry, entities.extend)
-        feed, = entities
+        feed = entities[0]
         feed.hass = self.h
         await feed.async_added_to_hass()
         self.mqtt.async_subscribe.assert_awaited_once_with(self.h, "lab/stove/state", feed.receive)
@@ -177,6 +178,37 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(feed.available)
         feed.receive(msg)
         self.assertTrue(feed.available)
+
+    async def test_native_telemetry(self):
+        self.entry.data["native"] = True
+        self.h.data[app.DOMAIN] = self.b
+        entities=[]
+        await sensor.async_setup_entry(self.h,self.entry,entities.extend)
+        self.b.online=True
+        self.b.telemetry(SimpleNamespace(retain=False,payload=json.dumps({"power":40,"r1019":544})))
+        self.assertEqual(len(sensor.RAW),19)
+        key="sensor.mcz_musa_2_0_vermogensniveau"
+        self.assertEqual(self.b.listeners[key].native_value,40)
+        self.assertEqual(self.b.listeners[key].native_unit_of_measurement,"%")
+        self.b.telemetry()
+        self.assertFalse(self.b.listeners[key].available)
+        self.b.close()
+
+    async def test_native_registry(self):
+        self.h.data[app.DOMAIN] = self.b
+        entities = []
+        for mod in (climate, switch, select, number, sensor, binary_sensor):
+            await mod.async_setup_entry(self.h, self.entry, entities.extend)
+        self.assertEqual(len(entities), len({e._attr_unique_id for e in entities}))
+        self.assertTrue(all(e._attr_device_info == sensor.DEVICE for e in entities))
+        await self.deliver("availability","online")
+        await self.deliver("ha/report",json.dumps(report(active=False,software="1.3.1")))
+        self.assertEqual(self.b.listeners["sensor.mcz_gatewayversie"].native_value,"1.3.1")
+        self.assertTrue(self.b.listeners["binary_sensor.mcz_modbus_verbinding"].is_on)
+        self.assertFalse(self.b.listeners["binary_sensor.mcz_stop_vrij"].is_on)
+        self.assertFalse(set(self.b.readings) - set(self.b.listeners))
+        self.h.states.async_set.assert_not_called()
+        self.h.services.async_call.assert_not_called()
 
     async def test_flow(self):
         flow = config_flow.ConfigFlow()

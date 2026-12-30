@@ -24,7 +24,7 @@ class Distribution(unittest.TestCase):
     def test_hold_confirm(self):
         card = (ha.ROOT / "examples/kaart_ui.yaml").read_text(encoding="utf-8")
         services = (self.component / "services.yaml").read_text(encoding="utf-8")
-        for action in ("bevestig_korf", "startproef", "normale_stop"):
+        for action in ("bevestig_korf", "handmatige_start", "normale_stop"):
             self.assertIn(action + ":", services.splitlines())
             token = "perform_action: mcz_regelaar." + action
             self.assertEqual(card.count(token), 1)
@@ -34,6 +34,17 @@ class Distribution(unittest.TestCase):
                 self.assertIn(gesture + ":\n        action: none", block)
             self.assertIn("hold_action:\n        action: perform-action", block)
             self.assertIn("confirmation:", after.split("  - type:", 1)[0])
+
+    def test_dashboard_structure(self):
+        folder = ha.ROOT / "examples"
+        card = (folder/"kaart_ui.yaml").read_text(encoding="utf-8").splitlines()
+        dashboard = (folder/"dashboard_ui.yaml").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(dashboard[1], "views:")
+        self.assertEqual(dashboard[5], "      - "+card[0])
+        self.assertEqual([line[8:] for line in dashboard[6:]],card[1:])
+        self.assertFalse(any("\t" in line for line in dashboard))
+        for line in dashboard:
+            self.assertEqual((len(line)-len(line.lstrip()))%2,0)
 
     def test_isolated_archive(self):
         package = ha.build(self.root)
