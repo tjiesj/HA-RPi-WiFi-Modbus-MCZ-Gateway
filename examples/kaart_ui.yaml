@@ -133,6 +133,8 @@ cards:
       - sensor.mcz_musa_2_0_afzuiging_gevraagd_r1017_ruw
       - sensor.mcz_musa_2_0_afzuiging_gemeten_r1018_ruw
       - sensor.mcz_gatewayversie
+      - sensor.mcz_sensorroute
+      - sensor.mcz_busfout
       - binary_sensor.mcz_mqtt_verbinding
       - binary_sensor.mcz_modbus_verbinding
       - sensor.mcz_laatste_communicatie
@@ -152,12 +154,10 @@ cards:
       - sensor.mcz_kamer
       - number.mcz_doeltemperatuur
   - type: history-graph
-    title: Vlam en simulaties
+    title: Gevraagde vlam
     hours_to_show: 6
     entities:
       - sensor.mcz_musa_2_0_gevraagde_vlam
-      - sensor.mcz_sim_proportioneel
-      - sensor.mcz_sim_incrementeel
   - type: history-graph
     title: Vermogen
     hours_to_show: 6

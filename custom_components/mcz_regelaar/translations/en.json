@@ -10,7 +10,7 @@
         }
       },
       "reconfigure": {
-        "title": "Change temperature source",
+        "title": "Temperature and sensor sources",
         "data": {
           "thermostat": "Temperature source (sensor or thermostat in °C)",
           "native": "19 native sensors (only with sensors = native on the Pi)"
@@ -23,12 +23,19 @@
     },
     "abort": {
       "single_instance_allowed": "An MCZ controller is already configured.",
+      "native_not_ready": "Wait for a fresh gateway report with the native sensor source.",
       "busy": "Disable regulation and wait for pending commands.",
       "reconfigure_successful": "Temperature source saved."
     }
   },
   "entity": {
     "sensor": {
+      "sensorroute": {
+        "name": "Sensor source"
+      },
+      "pellettoevoer": {
+        "name": "Pellet feed"
+      },
       "gateway": {
         "name": "Gateway"
       },
@@ -84,7 +91,7 @@
         "name": "Gateway reason"
       },
       "busfout": {
-        "name": "Last bus error"
+        "name": "Current bus error"
       },
       "start_resterend": {
         "name": "Start authorization remaining"

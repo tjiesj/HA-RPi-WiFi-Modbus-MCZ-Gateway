@@ -243,7 +243,7 @@ class Bridge:
             if r['next'] else 'Geen geldig advies','Volgende stap')
         put('regelstatus',r['reason'],'Regelstatus')
         put('wachttijd',r['wait'],'Resterende wachttijd','s')
-        put('laatste_bijsturing',iso(g.get('last')),'Laatste bijsturing')
+        put('laatste_bijsturing',iso(g.get('last')) or 'Nog geen bijsturing','Laatste bijsturing')
         put('laatste_blokkering',r['block'],'Laatste blokkering')
         put('laatste_blokkering_tijd',iso(r['block_time']),'Tijdstip blokkering')
         put('temperatuurverschil',r['delta'],'Doel min kamer','°C')
@@ -260,14 +260,22 @@ class Bridge:
             self.output("binary_sensor.mcz_modbus_verbinding", "on" if online else "off")
             put("gatewayversie", g.get("software"), "Gatewayversie")
             put("laatste_communicatie", iso(self.last_success), "Laatste communicatie")
-        err=self.h.states.get('sensor.mcz_busfout')
-        recent=err and err.attributes.get('stamp',0)>=g.get('stamp',0)
+        if self.ui:
+            reason, details = self.readings.get("sensor.mcz_busfout", (None, {}))
+            if online and g["stamp"] >= details.get("stamp", 0):
+                self.output("sensor.mcz_busfout", g.get("fault") or "Geen fout")
+                reason, details = None, {}
+            put("sensorroute", g.get("sensors") if online else None, "Sensorroute")
+        else:
+            err = self.h.states.get("sensor.mcz_busfout")
+            reason, details = (err.state, err.attributes) if err else (None, {})
+        recent = bool(details.get("stamp") and details["stamp"] >= g.get("stamp",0))
         put('modbus','OK' if online else ('Fout' if recent else 'Geen vers rapport'),'Modbus')
-        put('fouten',err.attributes.get('errors') if recent else g.get('errors'),'Communicatiefouten')
+        put('fouten',details.get('errors') if recent else g.get('errors'),'Communicatiefouten')
         put('bevestiging','Wacht op teruglezing' if self.logic.pending else
-            (err.attributes.get('result') if recent else g.get('result')),'Laatste opdracht')
+            (details.get('result') if recent else g.get('result')) or 'Geen opdracht','Laatste opdracht')
         put('gatewayreden',g.get('fault') or g.get('reason') or 'Stabiel' if online else
-            (err.state if recent else 'Geen verbinding'),'Gatewaycontrole')
+            (reason if recent else 'Geen verbinding'),'Gatewaycontrole')
 
 
 
@@ -405,6 +413,9 @@ async def async_setup_entry(hass, entry):
 
     if DOMAIN in hass.data:
         return False
+    from homeassistant.helpers import entity_registry
+    from .diagnostics import migrate_ids
+    migrate_ids(hass, entry, entity_registry.async_get(hass))
     b = Bridge(hass, entry.data["thermostat"], entry.data["base"], ui=True)
     b.entry = entry
     for key, value in entry.options.items():

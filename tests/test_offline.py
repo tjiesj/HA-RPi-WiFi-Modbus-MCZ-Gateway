@@ -44,6 +44,10 @@ def modules():
             setattr(parent, name, child)
             parent = child
     ha = result["homeassistant"]
+    ha.helpers.entity_registry = Mock()
+    registry = ha.helpers.entity_registry.async_get.return_value
+    registry.async_get.return_value = registry.async_get_entity_id.return_value = None
+    ha.exceptions.ConfigEntryError = RuntimeError
     ha.config_entries.ConfigFlow = Flow
     ha.const.EVENT_HOMEASSISTANT_STARTED = "started"
     ha.exceptions.HomeAssistantError = RuntimeError
@@ -128,7 +132,10 @@ class Offline(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(feed.available)
             self.assertEqual(feed.native_value, "Pellettoevoer " + label)
             self.assertEqual(feed.extra_state_attributes["r1019"], raw)
-        for raw in (0, 999, 65535):
+        feed.receive(SimpleNamespace(payload='{"r1019":0}', retain=False))
+        self.assertEqual(feed.native_value,"Stilstand")
+        self.assertEqual(feed.extra_state_attributes["r1019"],0)
+        for raw in (999, 65535):
             feed.receive(SimpleNamespace(payload=json.dumps({"r1019": raw}), retain=False))
             self.assertEqual(feed.native_value, f"Onbekende stand ({raw})")
             self.assertEqual(feed.raw, raw)
@@ -194,6 +201,66 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.b.listeners[key].available)
         self.b.close()
 
+    def test_registry_migration(self):
+        from mcz_regelaar.diagnostics import migrate_ids
+        registry = Mock()
+        self.entry.entry_id = "one"
+        targets = ["sensor.mcz_kamer","sensor.mcz_gateway","sensor.mcz_busfout","binary_sensor.mcz_stop_vrij"]
+        rows = {name+"_2": SimpleNamespace(config_entry_id="one") for name in targets}
+        registry.async_get.side_effect = rows.get
+        registry.async_get_entity_id.side_effect = lambda d, p, u: next(
+            (name for name in rows if name == d+".mcz_"+u.removeprefix("mcz_regelaar_diag_")+"_2"), None)
+        rows["sensor.mcz_gateway"] = SimpleNamespace(config_entry_id="mqtt")
+        with self.assertRaises(RuntimeError):
+            migrate_ids(self.h,self.entry,registry)
+        registry.async_update_entity.assert_not_called()
+        del rows["sensor.mcz_gateway"]
+        migrate_ids(self.h,self.entry,registry)
+        for target in targets:
+            registry.async_update_entity.assert_any_call(target+"_2",new_entity_id=target)
+        self.assertEqual(registry.async_update_entity.call_count,4)
+        self.entry.data["native"] = True
+        self.states["sensor.mcz_musa_2_0_aanvraag"] = Mock()
+        with self.assertRaises(RuntimeError):
+            migrate_ids(self.h,self.entry,registry)
+
+    async def test_diagnostics_recovery(self):
+        await self.deliver("availability","online")
+        await self.deliver("ha/error",json.dumps(dict(stamp=int(time.time())-1,reason="timeout",errors=1)))
+        self.assertEqual(self.b.readings["sensor.mcz_busfout"][0],"timeout")
+        await self.deliver("ha/report",json.dumps(report(active=False,sensors="native")))
+        for key,value in dict(busfout="Geen fout",laatste_bijsturing="Nog geen bijsturing",
+                              bevestiging="Geen opdracht",sensorroute="native").items():
+            self.assertEqual(self.b.readings["sensor.mcz_"+key][0],value)
+
+    def test_registry_repeat_and_custom_names(self):
+        from mcz_regelaar.diagnostics import migrate_ids
+        registry = Mock()
+        self.entry.entry_id = "one"
+        registry.async_get.return_value = SimpleNamespace(config_entry_id="one")
+        registry.async_get_entity_id.side_effect = lambda d,p,u: (
+            "sensor.custom" if u.endswith("kamer") else d+".mcz_"+u.removeprefix("mcz_regelaar_diag_"))
+        migrate_ids(self.h,self.entry,registry)
+        migrate_ids(self.h,self.entry,registry)
+        registry.async_update_entity.assert_not_called()
+
+    async def test_native_switch_requires_fresh_route(self):
+        self.h.data[app.DOMAIN] = self.b
+        flow = config_flow.ConfigFlow()
+        flow.hass = self.h
+        flow._get_reconfigure_entry = lambda: self.entry
+        flow.async_abort = lambda **kwargs: kwargs
+        flow.async_update_reload_and_abort = Mock()
+        data = dict(thermostat="climate.example",native=True)
+        self.b.online = True
+        for r in (report(sensors="discovery"),report(sensors="native",stamp=int(time.time())-20)):
+            self.b.report = r
+            self.assertEqual((await flow.async_step_reconfigure(data))["reason"],"native_not_ready")
+        flow.async_update_reload_and_abort.assert_not_called()
+        self.b.report = report(sensors="native")
+        await flow.async_step_reconfigure(data)
+        flow.async_update_reload_and_abort.assert_called_once()
+
     async def test_native_registry(self):
         self.h.data[app.DOMAIN] = self.b
         entities = []
@@ -202,8 +269,8 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(entities), len({e._attr_unique_id for e in entities}))
         self.assertTrue(all(e._attr_device_info == sensor.DEVICE for e in entities))
         await self.deliver("availability","online")
-        await self.deliver("ha/report",json.dumps(report(active=False,software="1.3.1")))
-        self.assertEqual(self.b.listeners["sensor.mcz_gatewayversie"].native_value,"1.3.1")
+        await self.deliver("ha/report",json.dumps(report(active=False,software="1.3.2")))
+        self.assertEqual(self.b.listeners["sensor.mcz_gatewayversie"].native_value,"1.3.2")
         self.assertTrue(self.b.listeners["binary_sensor.mcz_modbus_verbinding"].is_on)
         self.assertFalse(self.b.listeners["binary_sensor.mcz_stop_vrij"].is_on)
         self.assertFalse(set(self.b.readings) - set(self.b.listeners))

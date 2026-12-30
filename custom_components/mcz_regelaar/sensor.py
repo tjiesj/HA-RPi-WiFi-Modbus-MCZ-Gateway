@@ -31,6 +31,7 @@ RAW = {
 }
 
 LABELS = {
+    0: "Stilstand",
     311: "Pellettoevoer stand 1",
     544: "Pellettoevoer stand 2",
     650: "Pellettoevoer speciale cyclus",
@@ -63,13 +64,15 @@ class Reading(Diagnostic, SensorEntity):
 
 class PelletFeed(SensorEntity):
     _attr_device_info = DEVICE
-    _attr_name = "MCZ Pellettoevoer"
+    _attr_translation_key = "pellettoevoer"
+    _attr_has_entity_name = True
     _attr_unique_id = "mcz_regelaar_pellettoevoer"
     _attr_should_poll = False
     _attr_icon = "mdi:grain"
 
     def __init__(self, bridge):
         self.bridge = bridge
+        self.entity_id = "sensor.mcz_pellettoevoer"
         self.raw = None
         self._expiry = None
 

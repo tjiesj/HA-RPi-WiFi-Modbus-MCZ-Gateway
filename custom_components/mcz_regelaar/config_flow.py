@@ -1,5 +1,6 @@
 """Eén regelaar per Home Assistant-installatie."""
 import voluptuous as vol
+import time
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
@@ -45,6 +46,11 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             source = user_input["thermostat"]
+            if user_input.get("native") and not entry.data.get("native"):
+                report = bridge.report if bridge and bridge.online else {}
+                if (report.get("sensors") != "native" or
+                        not -2 <= time.time() - report.get("stamp", 0) <= 12):
+                    return self.async_abort(reason="native_not_ready")
             if valid_source(self.hass.states.get(source), source):
                 return self.async_update_reload_and_abort(
                     entry, data_updates=user_input)

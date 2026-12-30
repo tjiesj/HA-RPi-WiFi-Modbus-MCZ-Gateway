@@ -2,7 +2,14 @@
 
 Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een afzonderlijke MQTT-gateway. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
-Versie 1.3.1 is lokaal gebouwd. MQTT-basisprotocol 1.2. Gebruik voor bediening een bijpassende gateway 1.3.1. De nieuwe versie is nog niet live gevalideerd. Zie [CHANGELOG](CHANGELOG.md).
+Versie 1.3.2 is lokaal gebouwd. MQTT-basisprotocol 1.2. Gebruik voor bediening een bijpassende gateway 1.3.2. De nieuwe versie is nog niet live gevalideerd. Zie [CHANGELOG](CHANGELOG.md).
+
+## Upgrade vanaf 1.3.1
+
+1. Bewaar een HA-back-up en de kaart. Laat de regeling uit en de gateway in Monitor. Controleer in Instellingen → Apparaten en diensten → Entiteiten ook uitgeschakelde registraties en afhankelijkheden.
+2. De vaste namen zijn `sensor.mcz_kamer`, `sensor.mcz_gateway`, `sensor.mcz_busfout` en `binary_sensor.mcz_stop_vrij`. Laat de actieve MCZ-entiteiten bestaan. Is de oorspronkelijke naam nog van een oude, herstelde registratie, geef die na controle een vrije archiefnaam met het achtervoegsel `_archief`. Controleer eerst of de oude MQTT-bron definitief is gestopt. Verwijder geen actieve MQTT-entiteiten. Controleer ook oude YAML en automatiseringen. Bij twijfel de upgrade uitstellen.
+3. Bij laden hernoemt de integratie eigen automatisch genummerde registraties naar de vrije basisnamen. Een bewuste afwijkende naam blijft behouden. Een bezette naam blokkeert het laden met een lijst conflicten. Los die op en herlaad de integratie. Geen automatische verwijdering van historie of registraties. Controleer na afloop verwijzingen in eigen dashboards, scripts en automatiseringen. Gebruik de meegeleverde kaart zonder numerieke achtervoegsels.
+4. Houd Discovery aan tot deze controle klaar is. Voor samenvoegen op één apparaat volgt de afzonderlijke migratie hieronder. Gebruik een gateway vanaf 1.3.2. Bij opnieuw configureren is een vers rapport met sensorroute native nodig. Controleer na afloop alle 19 meetwaarden, temperatuurbron, busfout, opdracht en uitgeschakelde regeling. Het Marketplace-apparaat voor updates blijft apart.
 
 ## Installatie en distributie
 
@@ -49,6 +56,7 @@ het ingestelde basispad. Het attribuut `r1019` bevat de ruwe waarde.
 
 | FC04 R1019 | Weergave |
 | ---: | --- |
+| 0 | Stilstand |
 | 311 | Pellettoevoer stand 1 |
 | 544 | Pellettoevoer stand 2 |
 | 650 | Pellettoevoer speciale cyclus |
@@ -62,9 +70,9 @@ nieuwe meting is de sensor niet beschikbaar. De labels beschrijven het
 toerental van de pellettoevoer. De schaal en eenheid zijn onbekend.
 Het register bewijst geen pellettransport en bepaalt geen vlamstand.
 
-## Migratie en bediening 1.3.1
+## Migratie en bediening 1.3.2
 
-1. Bewaar een volledige HA-back-up, dashboard, instellingen en vorige versie. Schakel de regeling en oude YAML-automatiseringen uit. Gebruik alleen de interfaceconfiguratie voor 1.3.1-bediening. Behoud bij een update de bestaande configuratie-entry. Controleer afhankelijkheden van oude helpers en templates voor je verweesde exemplaren opruimt.
+1. Bewaar een volledige HA-back-up, dashboard, instellingen en vorige versie. Schakel de regeling en oude YAML-automatiseringen uit. Gebruik alleen de interfaceconfiguratie voor 1.3.2-bediening. Behoud bij een update de bestaande configuratie-entry. Controleer afhankelijkheden van oude helpers en templates voor je verweesde exemplaren opruimt.
 2. Installeer handmatig via Marketplace zodra de release beschikbaar is. Gebruik voor een lokale test de uitgepakte integratiemap zoals hierboven beschreven. Plaats geen dubbele integratiemappen. Controleer de configuratie, herstart HA op een gekozen moment en controleer de logs. De versie in Marketplace kan bij een handmatige installatie achterlopen.
 3. Behoud standaard de bestaande 19 MQTT Discovery-sensoren. Voor één apparaat op een eigen broker kies je eerst op de Pi `sensors = native`. Dit trekt de 19 Discovery-configuraties voor alle gebruikers van die broker in. Wacht tot de oorspronkelijke sensoren vrij zijn. Selecteer daarna via Opnieuw configureren de native sensoren. Activeer nooit beide routes samen. Controleer de 19 namen en pas eigen kaartverwijzingen aan. Een andere toewijzing kan de historie onderbreken. Bij terugkeer eerst de native optie uitzetten, daarna Discovery herstellen.
 4. Gebruik de volledige [kaart voor de kaarteditor](examples/kaart_ui.yaml). Vervang oude stopknoppen met het bevestigingswoord UIT. De nieuwe actie vereist NORMALE STOP. Kort of dubbel tikken doet niets. Houd de knop ingedrukt en bevestig. De beheerdersacties zijn ook buiten de kaart aanroepbaar. De knoppen zijn daarom geen authenticatie. Beperk beheerdersrechten en MQTT-publicatierechten. Alleen HA mag naar ha/step schrijven.

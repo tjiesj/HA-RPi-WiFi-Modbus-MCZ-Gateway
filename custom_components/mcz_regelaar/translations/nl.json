@@ -10,7 +10,7 @@
         }
       },
       "reconfigure": {
-        "title": "Temperatuurbron wijzigen",
+        "title": "Temperatuurbron en sensorroute",
         "data": {
           "thermostat": "Temperatuurbron (sensor of thermostaat in °C)",
           "native": "19 native sensoren (alleen met sensors = native op de Pi)"
@@ -23,12 +23,19 @@
     },
     "abort": {
       "single_instance_allowed": "Er is al een MCZ-regelaar geconfigureerd.",
+      "native_not_ready": "Wacht op een vers gatewayrapport met sensorroute native.",
       "busy": "Zet de regeling uit en wacht tot de lopende opdracht klaar is.",
       "reconfigure_successful": "Temperatuurbron opgeslagen."
     }
   },
   "entity": {
     "sensor": {
+      "sensorroute": {
+        "name": "Sensorroute"
+      },
+      "pellettoevoer": {
+        "name": "Pellettoevoer"
+      },
       "gateway": {
         "name": "Gateway"
       },
@@ -84,7 +91,7 @@
         "name": "Gatewayreden"
       },
       "busfout": {
-        "name": "Laatste busfout"
+        "name": "Actuele busfout"
       },
       "start_resterend": {
         "name": "Resterende startvrijgave"

@@ -35,6 +35,13 @@ class Distribution(unittest.TestCase):
             self.assertIn("hold_action:\n        action: perform-action", block)
             self.assertIn("confirmation:", after.split("  - type:", 1)[0])
 
+    def test_canonical_dashboard(self):
+        card = (ha.ROOT / "examples/kaart_ui.yaml").read_text(encoding="utf-8")
+        for key in ("kamer","gateway","busfout","stop_vrij"):
+            self.assertRegex(card, rf"mcz_{key}\b")
+            self.assertNotRegex(card, rf"mcz_{key}_[0-9]+")
+        self.assertIn("sensor.mcz_sensorroute",card)
+
     def test_dashboard_structure(self):
         folder = ha.ROOT / "examples"
         card = (folder/"kaart_ui.yaml").read_text(encoding="utf-8").splitlines()
