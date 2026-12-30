@@ -26,6 +26,10 @@ cards:
       - switch.mcz_regeling
       - sensor.mcz_musa_2_0_gevraagde_vlam
       - sensor.mcz_musa_2_0_vermogensniveau
+      - entity: sensor.mcz_pellettoevoer
+        name: Pellettoevoer
+      - entity: sensor.mcz_musa_2_0_r1019_ruw
+        name: Toerental pellettoevoer (R1019 ruw)
       - sensor.mcz_berekend_advies
       - sensor.mcz_berekende_stap
       - sensor.mcz_regelstatus

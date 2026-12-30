@@ -21,6 +21,12 @@ class Flow:
 class Entity:
     hass = None
 
+    async def async_added_to_hass(self):
+        self.remove_callbacks = []
+
+    def async_on_remove(self, remove):
+        self.remove_callbacks.append(remove)
+
     def async_write_ha_state(self):
         pass
 
@@ -29,7 +35,7 @@ def modules():
     result = {}
     for path in ("const", "config_entries", "core", "helpers.event", "helpers.service",
                  "helpers.selector", "exceptions", "components.mqtt", "components.number",
-                 "components.climate", "components.switch", "components.select"):
+                 "components.sensor", "components.climate", "components.switch", "components.select"):
         key = "homeassistant"
         parent = result.setdefault(key, ModuleType(key))
         for name in path.split("."):
@@ -49,6 +55,7 @@ def modules():
     ha.components.climate.ClimateEntity = Entity
     ha.components.climate.ClimateEntityFeature = SimpleNamespace(TARGET_TEMPERATURE=1)
     ha.components.climate.HVACMode = SimpleNamespace(OFF="off", HEAT="heat")
+    ha.components.sensor.SensorEntity = Entity
     ha.components.switch.SwitchEntity = Entity
     ha.components.number.NumberEntity = Entity
     ha.components.select.SelectEntity = Entity
@@ -59,7 +66,7 @@ def modules():
 fake = modules()
 with patch.dict(sys.modules, fake):
     import mcz_regelaar as app
-    from mcz_regelaar import climate, config_flow, number, select, switch
+    from mcz_regelaar import climate, config_flow, number, select, sensor, switch
 
 
 def report(**changes):
@@ -92,6 +99,84 @@ class Offline(unittest.IsolatedAsyncioTestCase):
     async def deliver(self, suffix, payload, retain=False):
         self.b.receive(SimpleNamespace(topic="lab/stove/" + suffix, payload=payload, retain=retain))
         await asyncio.sleep(0)
+
+    def _do_feed_cleanup(self, feed):
+        while feed.remove_callbacks:
+            feed.remove_callbacks.pop()()
+
+    async def setup_feed(self):
+        self.assertIn("sensor", app.PLATFORMS)
+        self.h.data[app.DOMAIN] = self.b
+        entities = []
+        await sensor.async_setup_entry(self.h, self.entry, entities.extend)
+        feed, = entities
+        feed.hass = self.h
+        await feed.async_added_to_hass()
+        self.mqtt.async_subscribe.assert_awaited_once_with(self.h, "lab/stove/state", feed.receive)
+        self.addCleanup(self._do_feed_cleanup, feed)
+        self.b.online = True
+        return feed
+
+    async def test_feed_labels_and_raw(self):
+        feed = await self.setup_feed()
+        self.assertFalse(feed.available)
+        for raw, label in [(311, "stand 1"), (544, "stand 2"), (650, "speciale cyclus"),
+                           (910, "stand 3"), (1155, "stand 4"), (1400, "stand 5")]:
+            payload = json.dumps({"r1019": raw, "flame": 1, "power": 20})
+            feed.receive(SimpleNamespace(payload=payload, retain=False))
+            self.assertTrue(feed.available)
+            self.assertEqual(feed.native_value, "Pellettoevoer " + label)
+            self.assertEqual(feed.extra_state_attributes["r1019"], raw)
+        for raw in (0, 999, 65535):
+            feed.receive(SimpleNamespace(payload=json.dumps({"r1019": raw}), retain=False))
+            self.assertEqual(feed.native_value, f"Onbekende stand ({raw})")
+            self.assertEqual(feed.raw, raw)
+        self.assertFalse(self.b.enabled)
+        self.h.services.async_call.assert_not_called()
+
+    async def test_feed_invalid(self):
+        feed = await self.setup_feed()
+        for bad in ("{}", "null", "[]", "{", '{"r1019":null}', '{"r1019":true}',
+                    '{"r1019":"311"}', '{"r1019":311.5}', '{"r1019":-1}', '{"r1019":65536}'):
+            feed.receive(SimpleNamespace(payload='{"r1019":311}', retain=False))
+            feed.receive(SimpleNamespace(payload=bad, retain=False))
+            self.assertFalse(feed.available)
+            self.assertIsNone(feed.native_value)
+            self.assertIsNone(feed.extra_state_attributes["r1019"])
+        self.h.services.async_call.assert_not_called()
+
+    async def test_feed_disconnect_and_unload(self):
+        feed = await self.setup_feed()
+        msg = SimpleNamespace(payload='{"r1019":650}', retain=False)
+        feed.receive(msg)
+        timer = feed._expiry
+        await self.deliver("availability", "offline")
+        self.assertTrue(timer.cancelled())
+        feed.receive(msg)
+        await self.deliver("availability", "online")
+        feed.receive(SimpleNamespace(payload=msg.payload, retain=True))
+        self.assertFalse(feed.available)
+        feed.receive(msg)
+        self.assertTrue(feed.available)
+        timer = feed._expiry
+        self._do_feed_cleanup(feed)
+        self.assertTrue(timer.cancelled())
+        self.unsub.assert_called_once()
+        self.assertIsNone(self.b.feed)
+        self.h.services.async_call.assert_not_called()
+
+    async def test_feed_expiry(self):
+        feed = await self.setup_feed()
+        msg = SimpleNamespace(payload='{"r1019":910}', retain=False)
+        feed.receive(msg)
+        first = feed._expiry
+        feed.receive(msg)
+        self.assertTrue(first.cancelled())
+        self.assertAlmostEqual(feed._expiry.when() - self.h.loop.time(), 45, delta=1)
+        feed.clear()
+        self.assertFalse(feed.available)
+        feed.receive(msg)
+        self.assertTrue(feed.available)
 
     async def test_flow(self):
         flow = config_flow.ConfigFlow()

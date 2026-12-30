@@ -2,7 +2,7 @@
 
 Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een afzonderlijke MQTT-gateway. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
-De ontwikkelversie 1.3.0b1 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
+De ontwikkelversie 1.3.0b2 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
 
 ## Installatie en distributie
 
@@ -35,9 +35,32 @@ Maak bij overstappen eerst een back-up. Zet de regeling uit en verwijder het oud
 
 ## Bediening en diagnose
 
-De interface-route leest availability, ha/report en ha/error onder het gekozen basispad. Opdrachten gaan uitsluitend naar ha/step. De thermostaat wordt alleen uitgelezen. AUTO gebruikt de kamertemperatuur. MAN gebruikt de handmatige doelstand.
+De interface-route leest availability, state, ha/report en ha/error onder het gekozen basispad. Opdrachten gaan uitsluitend naar ha/step. De thermostaat wordt alleen uitgelezen. AUTO gebruikt de kamertemperatuur. MAN gebruikt de handmatige doelstand.
 
 Begin uitsluitend in Monitor. De regeling kan bij lokale vrijgave de vlamstand wijzigen en bij aparte vrijgave een normale stop aanvragen. Alleen een beheerder kan die stop bevestigen. Er is geen ontstekingsfunctie. Uitschakelen van de regeling laat de kachel mogelijk op de laatste stand branden. Controleer het toestel ter plaatse.
+
+## Pellettoevoer in de interface
+
+De [dashboardkaart](examples/kaart_ui.yaml) toont de leesbare stand van
+`sensor.mcz_pellettoevoer` naast de bestaande MQTT-sensor
+`sensor.mcz_musa_2_0_r1019_ruw`. Pas bij een hernoemde sensor de kaart aan.
+De nieuwe sensor leest alleen `r1019` uit het bestaande state-bericht onder
+het ingestelde basispad. Het attribuut `r1019` bevat de ruwe waarde.
+
+| FC04 R1019 | Weergave |
+| ---: | --- |
+| 311 | Pellettoevoer stand 1 |
+| 544 | Pellettoevoer stand 2 |
+| 650 | Pellettoevoer speciale cyclus |
+| 910 | Pellettoevoer stand 3 |
+| 1155 | Pellettoevoer stand 4 |
+| 1400 | Pellettoevoer stand 5 |
+
+Andere registerwaarden verschijnen als ‘Onbekende stand’ met het getal.
+Bij ontbrekende of ongeldige data, een offline gateway of 45 seconden zonder
+nieuwe meting is de sensor niet beschikbaar. De labels beschrijven het
+toerental van de pellettoevoer. De schaal en eenheid zijn onbekend.
+Het register bewijst geen pellettransport en bepaalt geen vlamstand.
 
 ## Offline tests
 

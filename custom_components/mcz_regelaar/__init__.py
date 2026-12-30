@@ -14,7 +14,7 @@ from .control import Controller, number as parse_number
 
 from .settings import CHOICES, DEFAULT_BASE, DOMAIN, NUMBERS, PROTOCOL, valid_report, validate_base, valid_setting, valid_source
 
-PLATFORMS = ["switch", "number", "select", "climate"]
+PLATFORMS = ["switch", "number", "select", "climate", "sensor"]
 CONFIG_SCHEMA=vol.Schema({DOMAIN:vol.Schema({vol.Required('thermostat'):vol.Match(r'^climate[.][a-z0-9_]+$')})},extra=vol.ALLOW_EXTRA)
 LOG=logging.getLogger(__name__)
 SW='input_boolean.mcz_regeling'
@@ -34,6 +34,7 @@ class Bridge:
         self.switch = None
         self.entry = None
         self.climate = None
+        self.feed = None
         self.goal_entity = None
         self.values = {k: v[4] for k, v in NUMBERS.items()}
         self.values.update({k: v[0] for k, v in CHOICES.items()})
@@ -232,6 +233,8 @@ class Bridge:
             self.online = msg.payload == "online"
             if not self.online:
                 self.report = {}
+                if self.feed is not None:
+                    self.feed.clear()
         elif msg.topic == self.base + "/ha/report":
             if msg.retain or not self.online:
                 return
