@@ -95,7 +95,7 @@ class Controller:
             left=max(left,math.ceil(delay-(t-g['last'])))
         if a==f or not a:
             left=0
-        connected=(p['gateway'] in ('Monitor','Proef') and g.get('version')==PROTOCOL
+        connected=(p['gateway'] in ('Monitor','Proef','Stopproef') and g.get('version')==PROTOCOL
                    and -2<=t-g.get('stamp',0)<=12 and bool(g.get('nonce')))
         live=connected and g.get('active') is True and p['gateway']=='Proef'
         fatal=''

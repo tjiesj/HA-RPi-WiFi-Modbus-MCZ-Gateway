@@ -38,7 +38,7 @@ cards:
   - type: markdown
     content: |-
       {% set g = 'sensor.mcz_gateway' %}
-      {% if states(g) in ['Proef','Monitor'] %}
+      {% if states(g) in ['Proef','Monitor','Stopproef'] %}
       **{{ state_attr(g,'status') }}** · code {{ state_attr(g,'code') }}
 
       Ventilatoren {{ (state_attr(g,'fans') or []) | join(' / ') }}
@@ -49,6 +49,49 @@ cards:
       {% endif %}
 
       **De regeling uitzetten stopt de kachel niet.** Vlamadvies 0 betekent geen geldig advies.
+      {% if is_state('binary_sensor.mcz_start_vrij', 'on') %}
+      **Simulatie** · startvrijgave nog {{ states('sensor.mcz_start_resterend') }} s.
+      {% endif %}
+
+      Houd een beschikbare knop ingedrukt en bevestig de opdracht.
+  - type: conditional
+    conditions:
+      - entity: binary_sensor.mcz_korf_bevestigen
+        state: "on"
+    card:
+      type: button
+      name: Simulatie · branderkorf controleren
+      icon: mdi:check-circle-outline
+      tap_action:
+        action: none
+      double_tap_action:
+        action: none
+      hold_action:
+        action: perform-action
+        perform_action: mcz_regelaar.bevestig_korf
+        data:
+          bevestig: "LEEG"
+        confirmation:
+          text: "Bevestig je dat de branderkorf leeg, schoon en correct teruggeplaatst is? De simulatievrijgave geldt maximaal vijf minuten."
+  - type: conditional
+    conditions:
+      - entity: binary_sensor.mcz_start_vrij
+        state: "on"
+    card:
+      type: button
+      name: Simulatie · eenmalig starten
+      icon: mdi:fire
+      tap_action:
+        action: none
+      double_tap_action:
+        action: none
+      hold_action:
+        action: perform-action
+        perform_action: mcz_regelaar.startproef
+        data:
+          bevestig: "AAN"
+        confirmation:
+          text: "Eenmalig starten in de simulator? De vrijgave vervalt direct."
   - type: conditional
     conditions:
       - entity: binary_sensor.mcz_stop_vrij
@@ -57,15 +100,17 @@ cards:
       type: button
       name: Normale stop aanvragen
       icon: mdi:fire-off
-      hold_action:
-        action: none
       tap_action:
+        action: none
+      double_tap_action:
+        action: none
+      hold_action:
         action: perform-action
         perform_action: mcz_regelaar.normale_stop
         data:
-          bevestig: "UIT"
+          bevestig: "NORMALE STOP"
         confirmation:
-          text: Normale stop aanvragen? Controleer het paneel en volg de naloop.
+          text: "Normale stop aanvragen? Controleer het paneel en volg de naloop."
   - type: entities
     title: Regelparameters
     show_header_toggle: false

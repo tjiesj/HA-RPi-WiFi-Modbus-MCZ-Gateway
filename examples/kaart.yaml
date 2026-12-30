@@ -50,13 +50,15 @@ cards:
       type: button
       name: Normale stop aanvragen
       icon: mdi:fire-off
-      hold_action:
-        action: none
       tap_action:
+        action: none
+      double_tap_action:
+        action: none
+      hold_action:
         action: perform-action
         perform_action: mcz_regelaar.normale_stop
         data:
-          bevestig: "UIT"
+          bevestig: "NORMALE STOP"
         confirmation:
           text: Normale stop aanvragen? Controleer het paneel en volg de naloop.
   - type: entities

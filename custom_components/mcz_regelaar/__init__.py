@@ -10,6 +10,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval, async_track_state_change_event
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.exceptions import HomeAssistantError
+from .startproef import StartPanel
 from .control import Controller, number as parse_number
 
 from .settings import CHOICES, DEFAULT_BASE, DOMAIN, NUMBERS, PROTOCOL, valid_report, validate_base, valid_setting, valid_source
@@ -51,6 +52,7 @@ class Bridge:
         self.nonce=''
         self.last_tick=0
         self.stop_session=None
+        self.panel = StartPanel(self)
 
     def refresh_climate(self):
         if self.climate and self.climate.hass:
@@ -73,6 +75,8 @@ class Bridge:
             if key == G:
                 if not self.online or not self.report:
                     return "unavailable"
+                if self.report.get("stop_only") is True and not self.report["active"]:
+                    return "Stopproef"
                 return "Proef" if self.report["active"] else "Monitor"
             return self.values[key.split(".mcz_", 1)[1]]
         item=self.h.states.get(key)
@@ -131,20 +135,30 @@ class Bridge:
         item=self.h.states.get(G)
         return dict(item.attributes) if item and valid_report(item.attributes) else {}
 
+    def stop_allowed(self, g, t):
+        if not valid_report(g):
+            return False
+        mode = self.state(G)
+        permit = ((mode == "Proef" and g["active"]) or
+                  (self.ui and mode == "Stopproef" and g.get("stop_only") is True
+                   and not g["active"]))
+        return (not self.closed and permit and not g["fault"] and 1 <= g["flame"] <= 5
+                and g["allow_off"] and g["ready"] and -2 <= t-g["stamp"] < 5
+                and self.stop_session != g["session"] and not self.logic.pending)
+
     async def off(self,call):
         async with self.lock:
             g=self.gateway()
             t=time.time()
-            if not (not self.closed and valid_report(g) and not g.get('fault') and 1<=g['flame']<=5
-                    and call.data.get('bevestig')=='UIT' and self.state(G)=='Proef'
-                    and g.get('version')==PROTOCOL and g.get('active') and g.get('allow_off')
-                    and g.get('ready') and -2<=t-g.get('stamp',0)<5
-                    and self.stop_session!=g.get('session') and not self.logic.pending):
+            if call.data.get("bevestig") != "NORMALE STOP" or not self.stop_allowed(g, t):
                 raise HomeAssistantError('Geen verse stabiele UIT-vrijgave of opdracht loopt al.')
             self.stop_session=g['session']
             await self.disable('')
-            await self.send(dict(v=PROTOCOL,nonce=g['nonce'],session=g['session'],to=0,
-                                 ts=int(t),wait=60,**{'from':g['flame']}))
+            cmd = dict(v=PROTOCOL, nonce=g['nonce'], session=g['session'], to=0,
+                       ts=int(t), wait=60, **{'from': g['flame']})
+            if g.get("stop_only") is True:
+                cmd["intent"] = "normal_stop"
+            await self.send(cmd)
             self.put('regelstatus','UIT gevraagd, controleer naloop op paneel','Regelstatus')
             if self.timer:
                 self.timer.cancel()
@@ -163,7 +177,7 @@ class Bridge:
             g=self.gateway()
             p=self.inputs(t)
             if (not self.logic.held and self.nonce==g.get('nonce') and t-self.last_tick<4.8
-                    and p['gateway'] in ('Proef','Monitor')):
+                    and p['gateway'] in ('Proef','Monitor','Stopproef')):
                 return
             self.nonce=g.get('nonce')
             self.last_tick=t
@@ -194,9 +208,8 @@ class Bridge:
             put("kamer", p["room"] if 0 <= p["age"] < p["timeout"] else None, "Kamertemperatuur", "°C")
             fresh = g and -2 <= time.time() - g["stamp"] <= 12
             self.h.states.async_set(G, self.state(G) if fresh else "unavailable", g if fresh else {})
-            allowed = (fresh and g["active"] and g["allow_off"] and g["ready"]
-                       and not g["fault"] and time.time() - g["stamp"] < 5
-                       and self.stop_session != g["session"] and not self.logic.pending)
+            allowed = self.stop_allowed(g, time.time())
+            self.panel.update()
             self.h.states.async_set("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
             self.outputs.add("binary_sensor.mcz_stop_vrij")
             self.outputs.add(G)
@@ -212,8 +225,8 @@ class Bridge:
         put('meetleeftijd',p['age'] if p['age']>=0 else None,'Leeftijd thermostaat-rapport','s')
         put('sim_proportioneel',r['prop'],'Simulatie proportioneel')
         put('sim_incrementeel',r['inc'],'Simulatie incrementeel')
-        put('proef_resterend',g.get('seconds') if p['gateway']=='Proef' else 0,'Resterende proef','s')
-        online=p['gateway'] in ('Monitor','Proef') and -2<=time.time()-g.get('stamp',0)<12
+        put('proef_resterend',g.get('seconds') if p['gateway'] in ('Proef', 'Stopproef') else 0,'Resterende proef','s')
+        online=p['gateway'] in ('Monitor','Proef','Stopproef') and -2<=time.time()-g.get('stamp',0)<12
         err=self.h.states.get('sensor.mcz_busfout')
         recent=err and err.attributes.get('stamp',0)>=g.get('stamp',0)
         put('modbus','OK' if online else ('Fout' if recent else 'Geen vers rapport'),'Modbus')
@@ -254,6 +267,8 @@ class Bridge:
                 self.outputs.add("sensor.mcz_busfout")
         else:
             return
+        if self.ui:
+            self.panel.update(received=msg.topic == self.base + "/ha/report")
         # MQTT-callbacks kunnen elkaar inhalen voordat de geplande tick loopt.
         if self.enabled and (not self.report or not self.report["active"]
                              or self.report["fault"]
@@ -261,13 +276,29 @@ class Bridge:
             self.logic.held = "Gatewayrapport onderbroken of niet vrijgegeven"
         self.h.async_create_task(self.tick())
 
+    @callback
+    def refresh_buttons(self, now):
+        if not self.closed:
+            self.panel.update()
+            allowed = self.stop_allowed(self.gateway(), time.time())
+            self.h.states.async_set("binary_sensor.mcz_stop_vrij", "on" if allowed else "off")
+
     def register(self):
+        if self.ui:
+            self.cleanup.append(async_track_time_interval(
+                self.h, self.refresh_buttons, timedelta(seconds=1)))
+            for name, handler, word in (("bevestig_korf", self.panel.basket, "LEEG"),
+                                        ("startproef", self.panel.start, "AAN")):
+                async_register_admin_service(self.h, DOMAIN, name, handler,
+                    schema=vol.Schema({vol.Required("bevestig"): word}))
+                self.cleanup.append(lambda n=name: self.h.services.async_remove(DOMAIN, n))
         async_register_admin_service(self.h, DOMAIN, "normale_stop", self.off,
-                                     schema=vol.Schema({vol.Required("bevestig"): "UIT"}))
+                                     schema=vol.Schema({vol.Required("bevestig"): "NORMALE STOP"}))
         self.cleanup.append(lambda: self.h.services.async_remove(DOMAIN, "normale_stop"))
 
     def close(self):
         self.closed = True
+        self.panel.reset()
         self.enabled = False
         if self.timer:
             self.timer.cancel()

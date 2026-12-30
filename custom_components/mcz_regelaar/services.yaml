@@ -3,7 +3,25 @@ normale_stop:
   description: Alleen voor een lokaal vrijgegeven proef onder toezicht.
   fields:
     bevestig:
-      name: Typ UIT
+      name: Typ NORMALE STOP
+      required: true
+      selector:
+        text: {}
+bevestig_korf:
+  name: Branderkorf bevestigen (simulatie)
+  description: Bevestig een lege, gereinigde en teruggeplaatste korf. Maximaal vijf minuten geldig.
+  fields:
+    bevestig:
+      name: Typ LEEG
+      required: true
+      selector:
+        text: {}
+startproef:
+  name: Eenmalige start simuleren
+  description: Alleen de bevestigende beheerder kan deze simulatie aanvragen. Geen ontsteking.
+  fields:
+    bevestig:
+      name: Typ AAN
       required: true
       selector:
         text: {}

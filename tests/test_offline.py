@@ -377,12 +377,90 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         await self.deliver("ha/report", json.dumps(report()))
         self.h.services.async_call.assert_not_called()
 
+    def action(self, word, user="admin"):
+        return SimpleNamespace(data={"bevestig": word}, context=SimpleNamespace(user_id=user))
+
+    def lab(self, grant="", seconds=0):
+        self.b.online = True
+        self.b.report = report(active=False, ready=False, flame=0, nonce="new" if grant else "sample",
+                               simulation=dict(ready=True, grant=grant, seconds=seconds))
+        self.b.panel.update(received=True)
+
+    async def test_basket_owner_and_consumption(self):
+        self.lab()
+        panel = self.b.panel
+        for action, call in ((panel.start, self.action("AAN")), (panel.basket, self.action("nee")),
+                             (panel.basket, self.action("LEEG", None))):
+            with self.assertRaises(RuntimeError):
+                await action(call)
+        await panel.basket(self.action("LEEG"))
+        self.lab("sample", 295)
+        self.assertEqual(panel.state(), ("start", 295))
+        with self.assertRaises(RuntimeError):
+            await panel.start(self.action("AAN", "other"))
+        await panel.start(self.action("AAN"))
+        with self.assertRaises(RuntimeError):
+            await panel.start(self.action("AAN"))
+        calls = self.h.services.async_call.await_args_list
+        self.assertEqual([json.loads(c.args[2]["payload"])["op"] for c in calls], ["basket", "start"])
+        for c in calls:
+            self.assertEqual(c.args[2]["topic"], "lab/stove/sim/power")
+            self.assertFalse(c.args[2]["retain"])
+        self.assertFalse(self.b.enabled)
+
+    async def test_no_production_start(self):
+        self.lab()
+        self.b.base = app.DEFAULT_BASE
+        with self.assertRaises(RuntimeError):
+            await self.b.panel.basket(self.action("LEEG"))
+        self.b.base = "lab/stove"
+        self.b.report = report(active=False)
+        with self.assertRaises(RuntimeError):
+            await self.b.panel.basket(self.action("LEEG"))
+        self.h.services.async_call.assert_not_called()
+
+    async def test_arm_lost_on_disconnect(self):
+        self.lab()
+        await self.b.panel.basket(self.action("LEEG"))
+        self.lab("sample", 295)
+        await self.deliver("availability", "offline")
+        self.lab("sample", 290)
+        self.assertEqual(self.b.panel.state(), ("blocked", 0))
+        self.assertFalse(self.b.panel.owner)
+
+    async def test_start_uncertain(self):
+        self.lab()
+        await self.b.panel.basket(self.action("LEEG"))
+        self.lab("sample", 295)
+        self.h.services.async_call.side_effect = OSError("offline")
+        with self.assertRaises(OSError):
+            await self.b.panel.start(self.action("AAN"))
+        self.assertFalse(self.b.panel.owner)
+        with self.assertRaises(RuntimeError):
+            await self.b.panel.start(self.action("AAN"))
+        self.assertEqual(self.h.services.async_call.await_count, 2)
+
+    async def test_stop_only(self):
+        self.b.online = True
+        self.b.report = report(active=False, allow_off=True, stop_only=True)
+        self.assertEqual(self.b.state(app.G), "Stopproef")
+        self.assertFalse(self.b.enabled)
+        with self.assertRaises(RuntimeError):
+            await self.b.off(self.action("AAN"))
+        with self.assertRaises(RuntimeError):
+            await self.b.off(self.action("UIT"))
+        await self.b.off(self.action("NORMALE STOP"))
+        self.assertFalse(self.b.enabled)
+        msg = self.h.services.async_call.await_args.args[2]
+        self.assertEqual(json.loads(msg["payload"])["to"], 0)
+        self.b.close()
+
     async def test_stop_requires_confirmation(self):
         self.b.online = True
         self.b.report = report(allow_off=True)
         with self.assertRaises(RuntimeError):
             await self.b.off(SimpleNamespace(data={}))
-        call = SimpleNamespace(data={"bevestig": "UIT"})
+        call = SimpleNamespace(data={"bevestig": "NORMALE STOP"})
         await self.b.off(call)
         with self.assertRaises(RuntimeError):
             await self.b.off(call)

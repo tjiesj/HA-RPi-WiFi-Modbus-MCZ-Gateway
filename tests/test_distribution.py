@@ -21,6 +21,20 @@ class Distribution(unittest.TestCase):
         shutil.copy(ha.ROOT / "LICENSE", self.root)
         self.component = self.root / ha.PREFIX
 
+    def test_hold_confirm(self):
+        card = (ha.ROOT / "examples/kaart_ui.yaml").read_text(encoding="utf-8")
+        services = (self.component / "services.yaml").read_text(encoding="utf-8")
+        for action in ("bevestig_korf", "startproef", "normale_stop"):
+            self.assertIn(action + ":", services.splitlines())
+            token = "perform_action: mcz_regelaar." + action
+            self.assertEqual(card.count(token), 1)
+            before, after = card.split(token)
+            block = before.rsplit("type: button", 1)[1]
+            for gesture in ("tap_action", "double_tap_action"):
+                self.assertIn(gesture + ":\n        action: none", block)
+            self.assertIn("hold_action:\n        action: perform-action", block)
+            self.assertIn("confirmation:", after.split("  - type:", 1)[0])
+
     def test_isolated_archive(self):
         package = ha.build(self.root)
         digest = sha256(package.read_bytes()).hexdigest()

@@ -1,7 +1,11 @@
 # Distributie van MCZ MUSA regelaar
 
-Ontwikkelversie 1.3.0b2 · MQTT-rapportformaat 1.2 · domein mcz_regelaar.
+Ontwikkelversie 1.3.0b3 · MQTT-rapportformaat 1.2 · domein mcz_regelaar.
 De doelroute is een handmatig toegevoegde Marketplace-repository. De bèta is nog niet gevalideerd in Home Assistant.
+
+De lokale b3-werkversie is niet gepubliceerd. Test bestaande kaarten en
+de gewijzigde bevestiging voor normale stop vóór een eventuele uitrol.
+Start is uitsluitend een simulatie. Zie de [bedieningsnotities](../README.md).
 
 ## 1. Lokaal minimum
 

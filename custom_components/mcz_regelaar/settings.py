@@ -30,6 +30,8 @@ def validate_base(value):
 def valid_report(g):
     """Alleen een volledig, ondubbelzinnig rapport kan bediening vrijgeven."""
     return (isinstance(g, Mapping) and g.get("version") == PROTOCOL
+            and type(g.get("stop_only", False)) is bool
+            and (not g.get("stop_only") or (g.get("active") is False and g.get("allow_off") is True))
             and isinstance(g.get("fault"), str)
             and all(type(g.get(k)) is bool for k in ("active", "ready", "allow_off"))
             and all(isinstance(g.get(k), str) and g[k].strip() for k in ("session", "nonce"))

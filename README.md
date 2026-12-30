@@ -2,7 +2,7 @@
 
 Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een afzonderlijke MQTT-gateway. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
-De ontwikkelversie 1.3.0b2 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
+De ontwikkelversie 1.3.0b3 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
 
 ## Installatie en distributie
 
@@ -61,6 +61,31 @@ Bij ontbrekende of ongeldige data, een offline gateway of 45 seconden zonder
 nieuwe meting is de sensor niet beschikbaar. De labels beschrijven het
 toerental van de pellettoevoer. De schaal en eenheid zijn onbekend.
 Het register bewijst geen pellettransport en bepaalt geen vlamstand.
+
+## Bediening 1.3.0b3 · uitsluitend offline beproefd
+
+De [interfacekaart](examples/kaart_ui.yaml) en [YAML-kaart](examples/kaart.yaml)
+gebruiken voor normale stop lang indrukken en daarna bevestigen. Kort en dubbel
+tikken voeren niets uit. Vervang oude kaarten afzonderlijk. De oude bevestiging
+`UIT` wordt geweigerd. De nieuwe actie vereist `NORMALE STOP`. Controleer
+ook eigen scripts die de oude actie gebruikten. De knop is geen noodstop.
+De afzonderlijke Stopproef vraagt een compatibele, lokaal vrijgegeven gateway.
+De vermogensregeling kan hierbij uit blijven. Monitor geeft geen stop vrij.
+
+**Start is een simulatie.** Alleen een simulatierapport onder een basispad
+dat met `lab/` begint kan de extra knoppen tonen. De echte gateway biedt
+deze functie niet aan. De simulatie gebruikt uitsluitend `<basis>/sim/power`.
+De beheerder bevestigt eerst dat de branderkorf leeg, schoon en correct
+teruggeplaatst is. Daarna heeft dezelfde gebruiker maximaal 300 seconden
+om één start te simuleren. Beide acties vragen lang indrukken en bevestigen.
+De knoppen zijn gekoppeld aan `binary_sensor.mcz_korf_bevestigen` en
+`binary_sensor.mcz_start_vrij`. De resterende tijd staat in
+`sensor.mcz_start_resterend`. De simulatie vereist rust, zonder aparte
+afkoeltimer of temperatuurgrens. Er is geen automatische start of herhaling.
+
+De kaart voorkomt onbedoelde tikken. De beheerdersacties zijn ook buiten
+de kaart aanroepbaar. De software kan het fysieke legen van de korf niet
+vaststellen. Er is geen detectie van een leeg pelletreservoir toegevoegd.
 
 ## Offline tests
 
