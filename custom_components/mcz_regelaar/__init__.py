@@ -12,9 +12,9 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.exceptions import HomeAssistantError
 from .control import Controller, number as parse_number
 
-from .settings import CHOICES, DEFAULT_BASE, DOMAIN, NUMBERS, PROTOCOL, valid_report, validate_base
+from .settings import CHOICES, DEFAULT_BASE, DOMAIN, NUMBERS, PROTOCOL, valid_report, validate_base, valid_setting, valid_source
 
-PLATFORMS = ["switch", "number", "select"]
+PLATFORMS = ["switch", "number", "select", "climate"]
 CONFIG_SCHEMA=vol.Schema({DOMAIN:vol.Schema({vol.Required('thermostat'):vol.Match(r'^climate[.][a-z0-9_]+$')})},extra=vol.ALLOW_EXTRA)
 LOG=logging.getLogger(__name__)
 SW='input_boolean.mcz_regeling'
@@ -32,6 +32,9 @@ class Bridge:
         self.base = validate_base(base)
         self.enabled = False
         self.switch = None
+        self.entry = None
+        self.climate = None
+        self.goal_entity = None
         self.values = {k: v[4] for k, v in NUMBERS.items()}
         self.values.update({k: v[0] for k, v in CHOICES.items()})
         self.online = False
@@ -48,6 +51,20 @@ class Bridge:
         self.last_tick=0
         self.stop_session=None
 
+    def refresh_climate(self):
+        if self.climate and self.climate.hass:
+            self.climate.async_write_ha_state()
+
+    def set_value(self, key, value):
+        if self.enabled or self.closed or not valid_setting(key, value):
+            raise HomeAssistantError("Zet de regeling uit en controleer de waarde.")
+        self.values[key] = value
+        if self.entry is not None:
+            self.h.config_entries.async_update_entry(self.entry, options=dict(self.values))
+        if key == "doel" and self.goal_entity and self.goal_entity.hass:
+            self.goal_entity.async_write_ha_state()
+        self.refresh_climate()
+
     def state(self,key):
         if self.ui:
             if key == SW:
@@ -62,7 +79,7 @@ class Bridge:
 
     def put(self,key,value,label,unit=None):
         self.outputs.add('sensor.mcz_'+key)
-        attrs={'friendly_name':'MCZ '+label}
+        attrs={'friendly_name':'MCZ '+label, 'mcz_virtual': True}
         if unit:
             attrs['unit_of_measurement']=unit
         self.h.states.async_set('sensor.mcz_'+key,'unknown' if value is None else str(value),attrs)
@@ -71,9 +88,15 @@ class Bridge:
         s=self.h.states.get(self.thermostat)
         room=None
         age=-1
-        if s and s.state not in ('unknown','unavailable'):
-            room=parse_number(s.attributes.get('current_temperature'),5,35)
-            age=int(t-s.last_reported.timestamp())
+        if valid_source(s, self.thermostat) and s.state not in ('unknown','unavailable'):
+            raw = s.state if self.thermostat.startswith("sensor.") else s.attributes.get("current_temperature")
+            value = parse_number(raw, 5, 35)
+            elapsed = t - s.last_reported.timestamp()
+            age = int(elapsed) if elapsed >= 0 else -1
+            if self.ui and self.thermostat.startswith("climate.") and self.h.config.units.temperature_unit != "°C":
+                value = None
+            if value is not None and age >= 0:
+                room = parse_number(round(value + self.values["offset"], 1), 5, 35) if self.ui else value
         def n(k):
             return parse_number(self.state('input_number.mcz_'+k),0,1000) or 0
         return dict(enabled=self.state(SW)=='on',mode=self.state('input_select.mcz_modus'),
@@ -85,6 +108,7 @@ class Bridge:
     async def disable(self,reason):
         if self.ui:
             self.enabled = False
+            self.refresh_climate()
             if self.switch and self.switch.hass:
                 self.switch.async_write_ha_state()
         else:
@@ -165,7 +189,8 @@ class Bridge:
     def display(self,r,p,g):
         put=self.put
         if self.ui:
-            put("kamer", p["room"], "Kamertemperatuur", "°C")
+            self.refresh_climate()
+            put("kamer", p["room"] if 0 <= p["age"] < p["timeout"] else None, "Kamertemperatuur", "°C")
             fresh = g and -2 <= time.time() - g["stamp"] <= 12
             self.h.states.async_set(G, self.state(G) if fresh else "unavailable", g if fresh else {})
             allowed = (fresh and g["active"] and g["allow_off"] and g["ready"]
@@ -276,6 +301,10 @@ async def async_setup_entry(hass, entry):
     if DOMAIN in hass.data:
         return False
     b = Bridge(hass, entry.data["thermostat"], entry.data["base"], ui=True)
+    b.entry = entry
+    for key, value in entry.options.items():
+        if valid_setting(key, value):
+            b.values[key] = value
     hass.data[DOMAIN] = b
     try:
         for suffix in ("availability", "ha/report", "ha/error"):

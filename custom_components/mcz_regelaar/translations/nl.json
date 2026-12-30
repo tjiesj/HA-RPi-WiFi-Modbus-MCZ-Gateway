@@ -4,17 +4,25 @@
       "user": {
         "title": "MCZ MUSA",
         "data": {
-          "thermostat": "Thermostaat",
+          "thermostat": "Temperatuurbron (sensor of thermostaat in °C)",
           "base": "MQTT-basispad"
+        }
+      },
+      "reconfigure": {
+        "title": "Temperatuurbron wijzigen",
+        "data": {
+          "thermostat": "Temperatuurbron (sensor of thermostaat in °C)"
         }
       }
     },
     "error": {
       "invalid_base": "Gebruik alleen letters, cijfers, streepjes en niet-lege padsegmenten.",
-      "invalid_thermostat": "Kies een bestaande klimaatsensor."
+      "invalid_thermostat": "Kies een externe temperatuursensor of thermostaat in °C."
     },
     "abort": {
-      "single_instance_allowed": "Er is al een MCZ-regelaar geconfigureerd."
+      "single_instance_allowed": "Er is al een MCZ-regelaar geconfigureerd.",
+      "busy": "Zet de regeling uit en wacht tot de lopende opdracht klaar is.",
+      "reconfigure_successful": "Temperatuurbron opgeslagen."
     }
   }
 }

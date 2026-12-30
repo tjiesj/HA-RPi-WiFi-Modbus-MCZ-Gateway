@@ -1,11 +1,14 @@
 type: vertical-stack
 cards:
+  - type: thermostat
+    entity: climate.mcz_thermostaat
   - type: entities
     title: MCZ MUSA 2.0
     show_header_toggle: false
     entities:
       - sensor.mcz_kamer
       - number.mcz_doeltemperatuur
+      - number.mcz_temperatuurcorrectie
       - select.mcz_modus
       - type: conditional
         conditions:
@@ -66,7 +69,7 @@ cards:
       - number.mcz_minimumvlam
       - number.mcz_maximumvlam
       - number.mcz_temperatuur_per_stap
-      - number.mcz_hysteresis
+      - number.mcz_hysterese
       - number.mcz_wachttijd_omhoog
       - number.mcz_wachttijd_omlaag
       - number.mcz_time_out_thermostaat

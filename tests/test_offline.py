@@ -29,7 +29,7 @@ def modules():
     result = {}
     for path in ("const", "config_entries", "core", "helpers.event", "helpers.service",
                  "helpers.selector", "exceptions", "components.mqtt", "components.number",
-                 "components.switch", "components.select"):
+                 "components.climate", "components.switch", "components.select"):
         key = "homeassistant"
         parent = result.setdefault(key, ModuleType(key))
         for name in path.split("."):
@@ -45,6 +45,10 @@ def modules():
     ha.helpers.event.async_track_time_interval = Mock(return_value=Mock())
     ha.helpers.event.async_track_state_change_event = Mock()
     ha.helpers.service.async_register_admin_service = Mock()
+    ha.const.UnitOfTemperature = SimpleNamespace(CELSIUS="°C")
+    ha.components.climate.ClimateEntity = Entity
+    ha.components.climate.ClimateEntityFeature = SimpleNamespace(TARGET_TEMPERATURE=1)
+    ha.components.climate.HVACMode = SimpleNamespace(OFF="off", HEAT="heat")
     ha.components.switch.SwitchEntity = Entity
     ha.components.number.NumberEntity = Entity
     ha.components.select.SelectEntity = Entity
@@ -55,7 +59,7 @@ def modules():
 fake = modules()
 with patch.dict(sys.modules, fake):
     import mcz_regelaar as app
-    from mcz_regelaar import config_flow, number, select, switch
+    from mcz_regelaar import climate, config_flow, number, select, switch
 
 
 def report(**changes):
@@ -68,6 +72,7 @@ class Offline(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.enterContext(patch.dict(sys.modules, fake))
         self.h = Mock(data={}, loop=asyncio.get_running_loop())
+        self.h.config.units.temperature_unit = "°C"
         self.h.services.async_call = AsyncMock()
         self.h.async_create_task = asyncio.create_task
         self.h.config_entries.async_entries.return_value = []
@@ -78,7 +83,7 @@ class Offline(unittest.IsolatedAsyncioTestCase):
             last_reported=datetime.now(timezone.utc))}
         self.h.states.get.side_effect = self.states.get
         self.data = dict(thermostat="climate.example", base="lab/stove")
-        self.entry = SimpleNamespace(data=self.data)
+        self.entry = SimpleNamespace(data=self.data, options={})
         self.unsub = Mock()
         self.mqtt = fake["homeassistant.components.mqtt"]
         self.mqtt.async_subscribe = AsyncMock(return_value=self.unsub)
@@ -96,6 +101,110 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         flow._abort_if_unique_id_configured = Mock()
         flow.async_create_entry = lambda **kwargs: kwargs
         self.assertEqual((await flow.async_step_user(self.data))["data"], self.data)
+
+    def sensor(self, value, unit="°C", age=0):
+        self.states["sensor.example"] = SimpleNamespace(
+            state=value, attributes={"unit_of_measurement": unit, "device_class": "temperature"},
+            last_reported=datetime.fromtimestamp(time.time() - age, timezone.utc))
+        self.b.thermostat = "sensor.example"
+
+    async def test_reconfigure_offline(self):
+        self.sensor("unavailable")
+        flow = config_flow.ConfigFlow()
+        flow.hass = self.h
+        flow._get_reconfigure_entry = lambda: self.entry
+        flow.async_update_reload_and_abort = Mock()
+        flow.async_abort = lambda **kwargs: kwargs
+        data = {"thermostat": "sensor.example"}
+        await flow.async_step_reconfigure(data)
+        flow.async_update_reload_and_abort.assert_called_once_with(self.entry, data_updates=data)
+        self.h.data[app.DOMAIN] = self.b
+        self.b.enabled = True
+        self.assertEqual((await flow.async_step_reconfigure(data))["reason"], "busy")
+        self.b.online = True
+        await self.deliver("ha/report", json.dumps(report()))
+        self.h.services.async_call.assert_not_called()
+
+    async def test_sensor_selection_and_recovery(self):
+        self.sensor("unavailable")
+        flow = config_flow.ConfigFlow()
+        flow.hass = self.h
+        flow._async_current_entries = lambda: []
+        flow.async_set_unique_id = AsyncMock()
+        flow._abort_if_unique_id_configured = Mock()
+        flow.async_create_entry = lambda **kwargs: kwargs
+        data = dict(self.data, thermostat="sensor.example")
+        self.assertEqual((await flow.async_step_user(data))["data"], data)
+        self.entry.data = data
+        await app.async_setup_entry(self.h, self.entry)
+        bridge = self.h.data[app.DOMAIN]
+        card = climate.Thermostat(bridge)
+        self.assertIsNone(card.current_temperature)
+        self.sensor("21.26")
+        self.assertEqual(card.current_temperature, 21.3)
+        self.sensor("unavailable")
+        self.assertIsNone(card.current_temperature)
+        self.assertFalse(bridge.enabled)
+        self.h.services.async_call.assert_not_called()
+
+    async def test_virtual_source_and_fahrenheit(self):
+        self.sensor("21.0")
+        state = self.states["sensor.example"]
+        state.attributes["mcz_virtual"] = True
+        self.assertFalse(app.valid_source(state, "sensor.example"))
+        self.b.thermostat = "climate.example"
+        self.h.config.units.temperature_unit = "°F"
+        self.assertIsNone(self.b.inputs(time.time())["room"])
+
+    async def test_bad_sources(self):
+        self.sensor("20", "°F")
+        self.assertFalse(app.valid_source(self.states["sensor.example"], "sensor.example"))
+        for key in ("sensor.mcz_kamer", "climate.mcz_thermostaat", "switch.example"):
+            self.assertFalse(app.valid_source(self.states["climate.example"], key))
+        self.assertFalse(app.valid_source(None, "sensor.missing"))
+        for raw, unit, age in [("nan", "°C", 0), ("unknown", "°C", 0), ("20", "°F", 0),
+                               ("20", "°C", 301), ("20", "°C", -2), ("37", "°C", 0)]:
+            self.sensor(raw, unit, age)
+            self.assertIsNone(climate.Thermostat(self.b).current_temperature)
+            result = app.Controller().evaluate(time.time(), report(), self.b.inputs(time.time()) |
+                                               {"enabled": True, "gateway": "Proef"})
+            self.assertIsNone(result["command"])
+
+    async def test_target_and_offset(self):
+        self.sensor("20.36")
+        self.h.data[app.DOMAIN] = self.b
+        await climate.async_setup_entry(self.h, self.entry, lambda entities: None)
+        card = self.b.climate
+        target = number.Setting(self.b, "doel")
+        await number.Setting(self.b, "offset").async_set_native_value(-0.2)
+        self.assertEqual(card.current_temperature, 20.2)
+        await card.async_set_temperature(temperature=21.3)
+        self.assertEqual(target.native_value, 21.3)
+        await target.async_set_native_value(21.4)
+        self.assertEqual(card.target_temperature, 21.4)
+        for value in (25.1, 21.45, None, float("nan")):
+            with self.assertRaises(RuntimeError):
+                await card.async_set_temperature(temperature=value)
+        with self.assertRaises(RuntimeError):
+            await card.async_set_hvac_mode("heat")
+        self.assertFalse(self.b.enabled)
+        self.h.services.async_call.assert_not_called()
+
+    async def test_restart_settings(self):
+        await app.async_setup_entry(self.h, self.entry)
+        bridge = self.h.data[app.DOMAIN]
+        bridge.set_value("doel", 21.7)
+        bridge.set_value("offset", -0.3)
+        self.entry.options = self.h.config_entries.async_update_entry.call_args.kwargs["options"]
+        self.entry.options.update(enabled=True, timeout=-1)
+        await app.async_unload_entry(self.h, self.entry)
+        await app.async_setup_entry(self.h, self.entry)
+        bridge = self.h.data[app.DOMAIN]
+        self.assertFalse(bridge.enabled)
+        self.assertEqual(bridge.values["doel"], 21.7)
+        self.assertEqual(bridge.values["offset"], -0.3)
+        self.assertEqual(bridge.values["timeout"], 300)
+        self.h.services.async_call.assert_not_called()
 
     async def test_invalid_topics(self):
         for topic in ("", "a/#", "+", "a//b", "lab/", "/ha", "two words"):
@@ -133,7 +242,7 @@ class Offline(unittest.IsolatedAsyncioTestCase):
         entities = []
         for module in (switch, number, select):
             await module.async_setup_entry(self.h, self.entry, entities.extend)
-        self.assertEqual(len(entities), 12)
+        self.assertEqual(len(entities), 13)
         self.assertFalse(entities[0].is_on)
         await entities[1].async_set_native_value(21.5)
         await entities[-1].async_select_option("Incrementeel")

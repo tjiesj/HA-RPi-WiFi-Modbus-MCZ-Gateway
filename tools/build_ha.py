@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "mcz_regelaar"
 PREFIX = f"custom_components/{DOMAIN}/"
 FILES = {
-    "__init__.py", "config_flow.py", "control.py", "number.py", "select.py",
+    "__init__.py", "config_flow.py", "control.py", "climate.py", "number.py", "select.py",
     "settings.py", "switch.py", "manifest.json", "strings.json", "services.yaml",
     "translations/en.json", "translations/nl.json", "brand/icon.png",
 }

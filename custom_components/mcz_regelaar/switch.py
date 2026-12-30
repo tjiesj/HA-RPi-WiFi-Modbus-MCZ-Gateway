@@ -23,8 +23,10 @@ class Regulation(SwitchEntity):
 
     async def async_turn_on(self, **kwargs):
         self.bridge.enabled = True
+        self.bridge.refresh_climate()
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
         self.bridge.enabled = False
+        self.bridge.refresh_climate()
         self.async_write_ha_state()

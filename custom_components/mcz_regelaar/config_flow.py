@@ -3,7 +3,12 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
-from .settings import DEFAULT_BASE, DOMAIN, validate_base
+from .settings import DEFAULT_BASE, DOMAIN, validate_base, valid_source
+
+
+def source_selector():
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=["climate", "sensor"]))
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -19,15 +24,32 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except ValueError:
                 errors["base"] = "invalid_base"
             thermostat = user_input["thermostat"]
-            if not thermostat.startswith("climate.") or self.hass.states.get(thermostat) is None:
+            if not valid_source(self.hass.states.get(thermostat), thermostat):
                 errors["thermostat"] = "invalid_thermostat"
             if not errors:
                 await self.async_set_unique_id(DOMAIN)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(title="MCZ MUSA", data=user_input)
         schema = vol.Schema({
-            vol.Required("thermostat"): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="climate")),
+            vol.Required("thermostat"): source_selector(),
             vol.Required("base", default=DEFAULT_BASE): str,
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_reconfigure(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        bridge = self.hass.data.get(DOMAIN)
+        if bridge and (bridge.enabled or bridge.logic.pending or bridge.lock.locked()):
+            return self.async_abort(reason="busy")
+        errors = {}
+        if user_input is not None:
+            source = user_input["thermostat"]
+            if valid_source(self.hass.states.get(source), source):
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={"thermostat": source})
+            errors["thermostat"] = "invalid_thermostat"
+        return self.async_show_form(
+            step_id="reconfigure", errors=errors,
+            data_schema=vol.Schema({
+                vol.Required("thermostat", default=entry.data["thermostat"]): source_selector()
+            }))

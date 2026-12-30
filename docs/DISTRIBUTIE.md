@@ -1,6 +1,6 @@
 # Distributie van MCZ MUSA regelaar
 
-Ontwikkelversie 1.3.0b0 · MQTT-rapportformaat 1.2 · domein mcz_regelaar.
+Ontwikkelversie 1.3.0b1 · MQTT-rapportformaat 1.2 · domein mcz_regelaar.
 De doelroute is een handmatig toegevoegde Marketplace-repository. De bèta is nog niet gevalideerd in Home Assistant.
 
 ## 1. Lokaal minimum
@@ -8,7 +8,7 @@ De doelroute is een handmatig toegevoegde Marketplace-repository. De bèta is no
 Volgens [Home Assistant](https://contributors.home-assistant.io/core/integrations/create/) bevat de integratiemap een manifest met domein en naam en een Python-ingang met een setupfunctie. Een custom integratie heeft ook een geldige versie en verwijst voor documentatie naar de eigen HTTPS-pagina. Zie de [manifestregels](https://developers.home-assistant.io/docs/creating_integration_manifest/).
 
 - Plaats de volledige map onder custom_components/mcz_regelaar in de HA-configuratie. Manifest en __init__.py staan direct in die map.
-- Dit project heeft ook de flow, de platformmodules, services, vertalingen en een geconfigureerde MQTT-integratie nodig. Een passende gateway en een climate-entiteit met current_temperature in °C zijn nodig voor AUTO.
+- Dit project heeft ook de flow, de platformmodules, services, vertalingen en een geconfigureerde MQTT-integratie nodig. Een passende gateway en een temperatuursensor in °C of een climate-entiteit met current_temperature in °C zijn nodig voor AUTO.
 - Gebruik één configuratieroute. De interface heeft geen voorbeeldpackage nodig. De YAML-route en kaart staan apart onder examples.
 - Een test op Python 3.14.11 bepaalt geen minimale HA-versie. Die leggen we pas vast na een echte compatibiliteitstest.
 

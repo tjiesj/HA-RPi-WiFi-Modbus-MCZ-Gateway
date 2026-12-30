@@ -1,5 +1,4 @@
 from homeassistant.components.select import SelectEntity
-from homeassistant.exceptions import HomeAssistantError
 from .settings import CHOICES, DOMAIN
 
 
@@ -21,7 +20,5 @@ class Choice(SelectEntity):
         return self.bridge.values[self.key]
 
     async def async_select_option(self, option):
-        if self.bridge.enabled or option not in self._attr_options:
-            raise HomeAssistantError("Zet de regeling uit en controleer de keuze.")
-        self.bridge.values[self.key] = option
+        self.bridge.set_value(self.key, option)
         self.async_write_ha_state()

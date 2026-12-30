@@ -2,7 +2,7 @@
 
 Experimentele Home Assistant-integratie voor de MCZ MUSA 2.0 Comfort Air met een afzonderlijke MQTT-gateway. Dit project is onafhankelijk van MCZ. Het is geen client voor de originele wifi-module.
 
-De ontwikkelversie 1.3.0b0 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
+De ontwikkelversie 1.3.0b1 verwacht het MQTT-rapportformaat 1.2. Er is nog geen gevalideerde Marketplace-release. De configuratie via Home Assistant en de dashboardkaarten moeten nog in een afzonderlijke HA-testomgeving worden gecontroleerd.
 
 ## Installatie en distributie
 
@@ -17,11 +17,15 @@ De component staat in custom_components/mcz_regelaar. Beide routes gebruiken é�
 ### Via de interface
 
 1. Gebruik in de testomgeving de MQTT-integratie en de component MCZ MUSA regelaar. Laad het YAML-voorbeeldpackage daarbij niet.
-2. Kies bij het toevoegen een climate-entiteit met current_temperature in °C. Kies het basispad van dezelfde gateway voor rapporten en opdrachten. De standaard is mcz/musa01. Een afwijkend pad vereist een overeenkomstige gateway of simulator.
-3. Controleer in Monitor de kamertemperatuur en gatewaystatus. De regeling begint uit. De integratie maakt een schakelaar, twee keuzelijsten en negen numerieke instellingen aan. Pas de instellingen alleen aan terwijl de regeling uit staat.
+2. Kies bij het toevoegen een temperatuursensor (sensor) in °C of een thermostaat (climate) met current_temperature in °C. Kies het basispad van dezelfde gateway voor rapporten en opdrachten. De standaard is mcz/musa01. Een afwijkend pad vereist een overeenkomstige gateway of simulator.
+3. Controleer in Monitor de kamertemperatuur en gatewaystatus. De regeling begint uit. De integratie maakt een schakelaar, twee keuzelijsten, een virtuele thermostaat en tien numerieke instellingen aan. Pas de instellingen alleen aan terwijl de regeling uit staat.
 4. Gebruik desgewenst de [voorbeeldkaart voor de interface](examples/kaart_ui.yaml). Controleer de door HA toegewezen entiteitsnamen, ook voor de afzonderlijke Discovery-sensoren van de gateway.
 
-Thermostaat en basispad worden bij de configuratie opgeslagen. De regelparameters keren na herladen of herstart terug naar hun beginwaarden. Het standaarddoel is 22 °C, de vlamgrenzen zijn 1 en 5 en de wachttijd is 60 seconden per richting. De time-out voor de thermostaat is 300 seconden. Controleer deze waarden vóór elke proef.
+Wijzig de temperatuurbron via **Instellingen → Apparaten en diensten → MCZ MUSA regelaar → ⋮ → Opnieuw configureren**. Zet de regeling eerst uit. Een al bekende sensor mag tijdelijk offline zijn. Is de entiteit nog niet aanwezig in HA, voeg die eerst toe. Bij uitval is er geen terugval op een andere bron. AUTO stuurt niet bij zonder geldige, recente temperatuur. MAN blijft onafhankelijk van de temperatuur.
+
+De kaart voor `climate.mcz_thermostaat` deelt de doeltemperatuur met het bestaande getal (15–25 °C in stappen van 0,1 °C). De modus toont de stand van de regelschakelaar, niet de branderstatus. Alleen de schakelaar geeft regeling vrij. Temperatuurcorrectie (−5 tot +5 °C) wordt opgeteld bij de meting. Controleer na een bronwissel de correctie en de rapportagefrequentie. Gebruik geen afgeleide waarde van de MCZ-regelaar als bron.
+
+Temperatuurbron en basispad worden bij de configuratie opgeslagen. De instellingen blijven bewaard bij herladen en herstart. De regeling start altijd uit. Het standaarddoel is 22 °C, de vlamgrenzen zijn 1 en 5 en de wachttijd is 60 seconden per richting. De time-out voor de thermostaat is 300 seconden. Controleer deze waarden vóór elke proef.
 
 ### Bestaande YAML-configuratie
 
